@@ -2,6 +2,7 @@ package com.weeth.domain.schedule.application.mapper
 
 import com.weeth.domain.attendance.domain.entity.Attendance
 import com.weeth.domain.file.domain.port.FileAccessUrlPort
+import com.weeth.domain.schedule.application.dto.response.AdminScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.AttendeeResponse
 import com.weeth.domain.schedule.application.dto.response.ScheduleAttendanceStatus
 import com.weeth.domain.schedule.application.dto.response.ScheduleDetailResponse
@@ -71,6 +72,38 @@ class ScheduleMapper(
             creatorName = session.user?.name,
             myAttendanceStatus = myAttendanceStatus,
             attendedAt = attendedAt,
+            totalAttendees = attendances.size,
+            attendees = attendances.map { toAttendeeResponse(it) },
+        )
+
+    fun toAdminDetailResponse(event: Event): AdminScheduleDetailResponse =
+        AdminScheduleDetailResponse(
+            id = event.id,
+            type = Type.EVENT,
+            title = event.title,
+            description = event.content,
+            location = event.location,
+            cardinal = event.cardinal,
+            start = event.start,
+            end = event.end,
+            creatorName = event.user?.name,
+        )
+
+    fun toAdminDetailResponse(
+        session: Session,
+        attendances: List<Attendance>,
+    ): AdminScheduleDetailResponse =
+        AdminScheduleDetailResponse(
+            id = session.id,
+            type = Type.SESSION,
+            title = session.title,
+            description = session.content,
+            location = session.location,
+            cardinal = session.cardinal,
+            start = session.start,
+            end = session.end,
+            creatorName = session.user?.name,
+            code = session.code,
             totalAttendees = attendances.size,
             attendees = attendances.map { toAttendeeResponse(it) },
         )

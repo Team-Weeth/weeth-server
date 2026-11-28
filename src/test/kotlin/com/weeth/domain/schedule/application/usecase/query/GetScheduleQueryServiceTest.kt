@@ -2,10 +2,12 @@ package com.weeth.domain.schedule.application.usecase.query
 
 import com.weeth.domain.attendance.domain.repository.AttendanceReader
 import com.weeth.domain.attendance.fixture.AttendanceTestFixture
+import com.weeth.domain.club.application.exception.NotClubAdminException
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.club.fixture.ClubMemberTestFixture
 import com.weeth.domain.club.fixture.ClubTestFixture
+import com.weeth.domain.schedule.application.dto.response.AdminScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.EventResponse
 import com.weeth.domain.schedule.application.dto.response.ScheduleAttendanceStatus
 import com.weeth.domain.schedule.application.dto.response.ScheduleDetailResponse
@@ -193,6 +195,66 @@ class GetScheduleQueryServiceTest :
                     emptyList()
 
                 queryService.findEventsByAdmin(clubId, userId, cardinal, start, end) shouldBe emptyList()
+            }
+        }
+
+        describe("findDetailByAdmin") {
+            val club = ClubTestFixture.createClub(id = clubId)
+            val member = ClubMemberTestFixture.createActiveMember(club = club)
+
+            it("어드민 권한이 없으면 NotClubAdminException을 던지고 조회하지 않는다") {
+                every { clubPermissionPolicy.requireAdmin(clubId, userId) } throws NotClubAdminException()
+
+                shouldThrow<NotClubAdminException> {
+                    queryService.findDetailByAdmin(clubId, userId, 1L, Type.EVENT)
+                }
+                verify(exactly = 0) { eventRepository.findByIdOrNull(any()) }
+
+                clearMocks(clubPermissionPolicy)
+            }
+
+            it("EVENT 타입이면 이벤트 어드민 상세를 반환한다") {
+                val event = ScheduleTestFixture.createEvent(id = 1L, club = club)
+                val mockResponse = mockk<AdminScheduleDetailResponse>()
+
+                every { eventRepository.findByIdOrNull(1L) } returns event
+                every { scheduleMapper.toAdminDetailResponse(event) } returns mockResponse
+
+                queryService.findDetailByAdmin(clubId, userId, 1L, Type.EVENT) shouldBe mockResponse
+                verify { clubPermissionPolicy.requireAdmin(clubId, userId) }
+            }
+
+            it("이벤트가 다른 클럽 소속이면 EventNotFoundException을 던진다") {
+                val event = ScheduleTestFixture.createEvent(id = 1L, club = ClubTestFixture.createClub(id = 999L))
+
+                every { eventRepository.findByIdOrNull(1L) } returns event
+
+                shouldThrow<EventNotFoundException> {
+                    queryService.findDetailByAdmin(clubId, userId, 1L, Type.EVENT)
+                }
+            }
+
+            it("SESSION 타입이면 전체 참석 기록과 함께 매퍼를 호출한다") {
+                val session = SessionTestFixture.createSession(id = 1L, club = club)
+                val attendance = AttendanceTestFixture.createAttendance(session, member)
+                val mockResponse = mockk<AdminScheduleDetailResponse>()
+
+                every { sessionReader.getById(1L) } returns session
+                every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
+                every { scheduleMapper.toAdminDetailResponse(session, listOf(attendance)) } returns mockResponse
+
+                queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION) shouldBe mockResponse
+            }
+
+            it("정기모임이 다른 클럽 소속이면 SessionNotFoundException을 던진다") {
+                val session = SessionTestFixture.createSession(id = 1L, club = ClubTestFixture.createClub(id = 999L))
+
+                every { sessionReader.getById(1L) } returns session
+
+                shouldThrow<SessionNotFoundException> {
+                    queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION)
+                }
+                verify(exactly = 0) { attendanceReader.findAllBySession(any()) }
             }
         }
 

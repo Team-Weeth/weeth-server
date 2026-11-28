@@ -5,6 +5,7 @@ import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.domain.repository.AttendanceReader
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
+import com.weeth.domain.schedule.application.dto.response.AdminScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.EventResponse
 import com.weeth.domain.schedule.application.dto.response.ScheduleAttendanceStatus
 import com.weeth.domain.schedule.application.dto.response.ScheduleDetailResponse
@@ -108,6 +109,28 @@ class GetScheduleQueryService(
                 val myStatus = deriveAttendanceStatus(myAttendance, session)
                 val attendedAt = myAttendance?.modifiedAt?.takeIf { myStatus == ScheduleAttendanceStatus.COMPLETED }
                 scheduleMapper.toDetailResponse(session, allAttendances, myStatus, attendedAt)
+            }
+        }
+    }
+
+    fun findDetailByAdmin(
+        clubId: Long,
+        userId: Long,
+        id: Long,
+        type: Type,
+    ): AdminScheduleDetailResponse {
+        clubPermissionPolicy.requireAdmin(clubId, userId)
+        return when (type) {
+            Type.EVENT -> {
+                val event = eventRepository.findByIdOrNull(id) ?: throw EventNotFoundException()
+                if (event.club.id != clubId) throw EventNotFoundException()
+                scheduleMapper.toAdminDetailResponse(event)
+            }
+
+            Type.SESSION -> {
+                val session = sessionReader.getById(id)
+                if (session.club.id != clubId) throw SessionNotFoundException()
+                scheduleMapper.toAdminDetailResponse(session, attendanceReader.findAllBySession(session))
             }
         }
     }
