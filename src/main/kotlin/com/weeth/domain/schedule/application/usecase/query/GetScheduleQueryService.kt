@@ -5,12 +5,14 @@ import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.domain.repository.AttendanceReader
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
+import com.weeth.domain.schedule.application.dto.response.AdminMonthlyScheduleResponse
 import com.weeth.domain.schedule.application.dto.response.AdminScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.EventResponse
 import com.weeth.domain.schedule.application.dto.response.ScheduleAttendanceStatus
 import com.weeth.domain.schedule.application.dto.response.ScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.ScheduleResponse
 import com.weeth.domain.schedule.application.exception.EventNotFoundException
+import com.weeth.domain.schedule.application.exception.SchedulePeriodInvalidException
 import com.weeth.domain.schedule.application.mapper.EventMapper
 import com.weeth.domain.schedule.application.mapper.ScheduleMapper
 import com.weeth.domain.schedule.domain.enums.Type
@@ -111,6 +113,39 @@ class GetScheduleQueryService(
                 scheduleMapper.toDetailResponse(session, allAttendances, myStatus, attendedAt)
             }
         }
+    }
+
+    fun findMonthlyByAdmin(
+        clubId: Long,
+        userId: Long,
+        cardinal: Int?,
+        start: LocalDateTime,
+        end: LocalDateTime,
+    ): AdminMonthlyScheduleResponse {
+        clubPermissionPolicy.requireAdmin(clubId, userId)
+        if (start.isAfter(end)) throw SchedulePeriodInvalidException()
+
+        val events =
+            if (cardinal != null) {
+                eventRepository.findByClubIdAndCardinalAndDateRange(clubId, cardinal, start, end)
+            } else {
+                eventRepository.findByClubIdAndDateRange(clubId, start, end)
+            }
+        val sessions =
+            if (cardinal != null) {
+                sessionReader.findAllByClubIdAndCardinalAndStartBetween(clubId, cardinal, start, end)
+            } else {
+                sessionReader.findAllByClubIdAndStartBetween(clubId, start, end)
+            }
+
+        val schedules =
+            (events.map { scheduleMapper.toResponse(it) } + sessions.map { scheduleMapper.toResponse(it) })
+                .sortedBy { it.start }
+        return AdminMonthlyScheduleResponse(
+            eventCount = events.size,
+            sessionCount = sessions.size,
+            schedules = schedules,
+        )
     }
 
     fun findDetailByAdmin(

@@ -13,6 +13,7 @@ import com.weeth.domain.schedule.application.dto.response.ScheduleAttendanceStat
 import com.weeth.domain.schedule.application.dto.response.ScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.ScheduleResponse
 import com.weeth.domain.schedule.application.exception.EventNotFoundException
+import com.weeth.domain.schedule.application.exception.SchedulePeriodInvalidException
 import com.weeth.domain.schedule.application.mapper.EventMapper
 import com.weeth.domain.schedule.application.mapper.ScheduleMapper
 import com.weeth.domain.schedule.domain.enums.Type
@@ -195,6 +196,77 @@ class GetScheduleQueryServiceTest :
                     emptyList()
 
                 queryService.findEventsByAdmin(clubId, userId, cardinal, start, end) shouldBe emptyList()
+            }
+        }
+
+        describe("findMonthlyByAdmin") {
+            fun responseOf(
+                id: Long,
+                type: Type,
+                startAt: LocalDateTime,
+            ) = ScheduleResponse(
+                id = id,
+                title = "t$id",
+                start = startAt,
+                end = startAt.plusHours(1),
+                type = type,
+                location = null,
+                cardinal = cardinal,
+            )
+
+            it("cardinal이 있으면 기수 조건으로 조회하고, 시작 시각순 통합 목록과 타입별 개수를 반환한다") {
+                val event1 = ScheduleTestFixture.createEvent(id = 1L, cardinal = cardinal)
+                val event2 = ScheduleTestFixture.createEvent(id = 2L, cardinal = cardinal)
+                val session = SessionTestFixture.createSession(id = 3L, cardinal = cardinal)
+                val e1 = responseOf(1L, Type.EVENT, LocalDateTime.of(2026, 12, 20, 10, 0))
+                val e2 = responseOf(2L, Type.EVENT, LocalDateTime.of(2026, 12, 3, 10, 0))
+                val s1 = responseOf(3L, Type.SESSION, LocalDateTime.of(2026, 12, 10, 10, 0))
+
+                every { eventRepository.findByClubIdAndCardinalAndDateRange(clubId, cardinal, start, end) } returns
+                    listOf(event1, event2)
+                every { sessionReader.findAllByClubIdAndCardinalAndStartBetween(clubId, cardinal, start, end) } returns
+                    listOf(session)
+                every { scheduleMapper.toResponse(event1) } returns e1
+                every { scheduleMapper.toResponse(event2) } returns e2
+                every { scheduleMapper.toResponse(session) } returns s1
+
+                val result = queryService.findMonthlyByAdmin(clubId, userId, cardinal, start, end)
+
+                result.eventCount shouldBe 2
+                result.sessionCount shouldBe 1
+                result.schedules shouldBe listOf(e2, s1, e1)
+                verify(exactly = 0) { eventRepository.findByClubIdAndDateRange(any(), any(), any()) }
+                verify(exactly = 0) { sessionReader.findAllByClubIdAndStartBetween(any(), any(), any()) }
+            }
+
+            it("cardinal이 없으면 전 기수 조건으로 조회한다") {
+                every { eventRepository.findByClubIdAndDateRange(clubId, start, end) } returns emptyList()
+                every { sessionReader.findAllByClubIdAndStartBetween(clubId, start, end) } returns emptyList()
+
+                val result = queryService.findMonthlyByAdmin(clubId, userId, null, start, end)
+
+                result.eventCount shouldBe 0
+                result.sessionCount shouldBe 0
+                result.schedules shouldBe emptyList()
+                verify(exactly = 0) { eventRepository.findByClubIdAndCardinalAndDateRange(any(), any(), any(), any()) }
+            }
+
+            it("start가 end보다 늦으면 SchedulePeriodInvalidException을 던지고 조회하지 않는다") {
+                shouldThrow<SchedulePeriodInvalidException> {
+                    queryService.findMonthlyByAdmin(clubId, userId, null, end, start)
+                }
+                verify(exactly = 0) { eventRepository.findByClubIdAndDateRange(any(), any(), any()) }
+            }
+
+            it("어드민 권한이 없으면 NotClubAdminException을 던지고 조회하지 않는다") {
+                every { clubPermissionPolicy.requireAdmin(clubId, userId) } throws NotClubAdminException()
+
+                shouldThrow<NotClubAdminException> {
+                    queryService.findMonthlyByAdmin(clubId, userId, null, start, end)
+                }
+                verify(exactly = 0) { eventRepository.findByClubIdAndDateRange(any(), any(), any()) }
+
+                clearMocks(clubPermissionPolicy)
             }
         }
 

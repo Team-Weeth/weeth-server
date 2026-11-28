@@ -17,4 +17,5 @@ enum class ScheduleResponseCode(
     SCHEDULE_DETAIL_FIND_SUCCESS(10806, HttpStatus.OK, "일정 상세가 성공적으로 조회되었습니다."),
     EVENT_FIND_ALL_SUCCESS(10807, HttpStatus.OK, "일정 목록이 성공적으로 조회되었습니다."),
     ADMIN_SCHEDULE_DETAIL_FIND_SUCCESS(10808, HttpStatus.OK, "어드민 일정 상세가 성공적으로 조회되었습니다."),
+    ADMIN_SCHEDULE_MONTHLY_FIND_SUCCESS(10809, HttpStatus.OK, "어드민 기간별 통합 일정이 성공적으로 조회되었습니다."),
 }
