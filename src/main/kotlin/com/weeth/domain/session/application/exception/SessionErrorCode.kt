@@ -43,4 +43,7 @@ enum class SessionErrorCode(
 
     @ExplainError("종료 시간이 시작 시간보다 앞설 때 발생합니다. start만 변경할 경우 end도 함께 전달해야 합니다.")
     END_BEFORE_START(20308, HttpStatus.BAD_REQUEST, "종료 시간은 시작 시간 이후여야 합니다."),
+
+    @ExplainError("정기모임 목록 조회에서 start와 end 중 하나만 전달했을 때 발생합니다.")
+    SESSION_PERIOD_INCOMPLETE(20309, HttpStatus.BAD_REQUEST, "조회 기간은 start와 end를 함께 전달해야 합니다."),
 }
