@@ -46,4 +46,7 @@ enum class SessionErrorCode(
 
     @ExplainError("정기모임 목록 조회에서 start와 end 중 하나만 전달했을 때 발생합니다.")
     SESSION_PERIOD_INCOMPLETE(20309, HttpStatus.BAD_REQUEST, "조회 기간은 start와 end를 함께 전달해야 합니다."),
+
+    @ExplainError("삭제 대상에 출석이 진행 중인(시작 10분 전 ~ 종료 10분 후) 정기모임이 포함될 때 발생합니다. force=true로도 삭제할 수 없습니다.")
+    IN_PROGRESS_SESSION_DELETE(20310, HttpStatus.CONFLICT, "출석이 진행 중인 정기모임은 삭제할 수 없습니다."),
 }
