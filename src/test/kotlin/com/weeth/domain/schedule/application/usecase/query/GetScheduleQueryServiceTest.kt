@@ -233,10 +233,32 @@ class GetScheduleQueryServiceTest :
                 val result = queryService.findMonthlyByAdmin(clubId, userId, cardinal, start, end)
 
                 result.eventCount shouldBe 2
-                result.sessionCount shouldBe 1
+                result.sessionGroupCount shouldBe 1
                 result.schedules shouldBe listOf(e2, s1, e1)
                 verify(exactly = 0) { eventRepository.findByClubIdAndDateRange(any(), any(), any()) }
                 verify(exactly = 0) { sessionReader.findAllByClubIdAndStartBetween(any(), any(), any()) }
+            }
+
+            it("정기모임 개수는 같은 반복 그룹의 회차를 1개로, 단발 정기모임은 각각 1개로 센다") {
+                val group = SessionTestFixture.createSessionGroup(id = 10L)
+                val sessions =
+                    listOf(
+                        SessionTestFixture.createSession(id = 1L, sessionGroup = group),
+                        SessionTestFixture.createSession(id = 2L, sessionGroup = group),
+                        SessionTestFixture.createSession(id = 3L),
+                        SessionTestFixture.createSession(id = 4L),
+                    )
+                every { eventRepository.findByClubIdAndDateRange(clubId, start, end) } returns emptyList()
+                every { sessionReader.findAllByClubIdAndStartBetween(clubId, start, end) } returns sessions
+                sessions.forEach {
+                    every { scheduleMapper.toResponse(it) } returns
+                        responseOf(it.id, Type.SESSION, it.start)
+                }
+
+                val result = queryService.findMonthlyByAdmin(clubId, userId, null, start, end)
+
+                result.sessionGroupCount shouldBe 3
+                result.schedules.size shouldBe 4
             }
 
             it("cardinal이 없으면 전 기수 조건으로 조회한다") {
@@ -246,7 +268,7 @@ class GetScheduleQueryServiceTest :
                 val result = queryService.findMonthlyByAdmin(clubId, userId, null, start, end)
 
                 result.eventCount shouldBe 0
-                result.sessionCount shouldBe 0
+                result.sessionGroupCount shouldBe 0
                 result.schedules shouldBe emptyList()
                 verify(exactly = 0) { eventRepository.findByClubIdAndCardinalAndDateRange(any(), any(), any(), any()) }
             }

@@ -1,6 +1,7 @@
 package com.weeth.domain.schedule.application.dto.response
 
 import com.weeth.domain.schedule.domain.enums.Type
+import com.weeth.domain.session.domain.enums.SessionStatus
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDateTime
 
@@ -19,4 +20,6 @@ data class ScheduleResponse(
     val location: String?,
     @field:Schema(description = "기수", example = "7")
     val cardinal: Int,
+    @field:Schema(description = "정기모임 상태 (SESSION만, EVENT는 null)", example = "OPEN", nullable = true)
+    val sessionStatus: SessionStatus? = null,
 )

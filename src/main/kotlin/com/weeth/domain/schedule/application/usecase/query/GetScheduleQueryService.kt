@@ -144,7 +144,7 @@ class GetScheduleQueryService(
                 .sortedBy { it.start }
         return AdminMonthlyScheduleResponse(
             eventCount = events.size,
-            sessionCount = sessions.size,
+            sessionGroupCount = countSessionGroups(sessions),
             schedules = schedules,
         )
     }
@@ -176,6 +176,10 @@ class GetScheduleQueryService(
         session: Session,
         now: LocalDateTime,
     ): List<Attendance> = attendanceReader.findAllBySession(session).filter { it.isShownAsAttendee(now) }
+
+    // 어드민 일정 화면의 정기모임 목록이 반복 그룹 단위로 묶여 보이므로 개수도 같은 단위로 센다
+    private fun countSessionGroups(sessions: List<Session>): Int =
+        sessions.mapNotNull { it.sessionGroup?.id }.distinct().size + sessions.count { it.sessionGroup == null }
 
     private fun deriveAttendanceStatus(
         attendance: Attendance?,

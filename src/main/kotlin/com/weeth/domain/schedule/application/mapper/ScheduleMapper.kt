@@ -37,6 +37,7 @@ class ScheduleMapper(
             type = Type.SESSION,
             location = session.location,
             cardinal = session.cardinal,
+            sessionStatus = session.status,
         )
 
     fun toDetailResponse(event: Event): ScheduleDetailResponse =
