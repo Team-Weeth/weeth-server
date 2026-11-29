@@ -13,12 +13,12 @@ import com.weeth.domain.schedule.application.dto.response.ScheduleAttendanceStat
 import com.weeth.domain.schedule.application.dto.response.ScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.ScheduleResponse
 import com.weeth.domain.schedule.application.exception.EventNotFoundException
-import com.weeth.domain.schedule.application.exception.SchedulePeriodInvalidException
 import com.weeth.domain.schedule.application.mapper.EventMapper
 import com.weeth.domain.schedule.application.mapper.ScheduleMapper
 import com.weeth.domain.schedule.domain.enums.Type
 import com.weeth.domain.schedule.domain.repository.EventRepository
 import com.weeth.domain.schedule.fixture.ScheduleTestFixture
+import com.weeth.domain.session.application.exception.EndBeforeStartException
 import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.domain.repository.SessionReader
@@ -251,8 +251,8 @@ class GetScheduleQueryServiceTest :
                 verify(exactly = 0) { eventRepository.findByClubIdAndCardinalAndDateRange(any(), any(), any(), any()) }
             }
 
-            it("start가 end보다 늦으면 SchedulePeriodInvalidException을 던지고 조회하지 않는다") {
-                shouldThrow<SchedulePeriodInvalidException> {
+            it("start가 end보다 늦으면 정기모임 목록과 같은 EndBeforeStartException(20308)을 던지고 조회하지 않는다") {
+                shouldThrow<EndBeforeStartException> {
                     queryService.findMonthlyByAdmin(clubId, userId, null, end, start)
                 }
                 verify(exactly = 0) { eventRepository.findByClubIdAndDateRange(any(), any(), any()) }
@@ -306,16 +306,49 @@ class GetScheduleQueryServiceTest :
                 }
             }
 
-            it("SESSION 타입이면 전체 참석 기록과 함께 매퍼를 호출한다") {
+            it("SESSION 타입이면 출석(ATTEND)한 기록만 매퍼에 전달하고 결석·대기는 제외한다") {
                 val session = SessionTestFixture.createSession(id = 1L, club = club)
-                val attendance = AttendanceTestFixture.createAttendance(session, member)
+                val attended = AttendanceTestFixture.createAttendance(session, member).apply { attend() }
+                val absent =
+                    AttendanceTestFixture
+                        .createAttendance(session, ClubMemberTestFixture.createActiveMember(club = club))
+                        .apply { absent() }
+                val pending =
+                    AttendanceTestFixture.createAttendance(
+                        session,
+                        ClubMemberTestFixture.createActiveMember(club = club),
+                    )
                 val mockResponse = mockk<AdminScheduleDetailResponse>()
 
                 every { sessionReader.getById(1L) } returns session
-                every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
-                every { scheduleMapper.toAdminDetailResponse(session, listOf(attendance)) } returns mockResponse
+                every { attendanceReader.findAllBySession(session) } returns listOf(attended, absent, pending)
+                every { scheduleMapper.toAdminDetailResponse(session, listOf(attended)) } returns mockResponse
 
                 queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION) shouldBe mockResponse
+                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, listOf(attended)) }
+            }
+
+            it("출석 체크 전(시작 10분 전 이전) 세션이면 참석 예정자(PENDING)만 매퍼에 전달하고 결석은 제외한다") {
+                val session =
+                    SessionTestFixture.createSession(
+                        id = 1L,
+                        club = club,
+                        start = LocalDateTime.now().plusDays(1),
+                        end = LocalDateTime.now().plusDays(1).plusHours(2),
+                    )
+                val pending = AttendanceTestFixture.createAttendance(session, member)
+                val absent =
+                    AttendanceTestFixture
+                        .createAttendance(session, ClubMemberTestFixture.createActiveMember(club = club))
+                        .apply { absent() }
+                val mockResponse = mockk<AdminScheduleDetailResponse>()
+
+                every { sessionReader.getById(1L) } returns session
+                every { attendanceReader.findAllBySession(session) } returns listOf(pending, absent)
+                every { scheduleMapper.toAdminDetailResponse(session, listOf(pending)) } returns mockResponse
+
+                queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION) shouldBe mockResponse
+                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, listOf(pending)) }
             }
 
             it("정기모임이 다른 클럽 소속이면 SessionNotFoundException을 던진다") {
@@ -389,7 +422,7 @@ class GetScheduleQueryServiceTest :
                     }
                 }
 
-                it("결석(ABSENT)이면 attendedAt 없이 매퍼를 호출한다") {
+                it("결석(ABSENT)이면 attendedAt 없이, 참석자 목록에서 제외해 매퍼를 호출한다") {
                     val session = SessionTestFixture.createSession(id = 1L, club = club)
                     val attendance = AttendanceTestFixture.createAttendance(session, member)
                     attendance.absent()
@@ -397,20 +430,20 @@ class GetScheduleQueryServiceTest :
                     every { sessionReader.getById(1L) } returns session
                     every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
                     every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
-                    every { scheduleMapper.toDetailResponse(session, listOf(attendance), any(), any()) } returns mockk()
+                    every { scheduleMapper.toDetailResponse(session, emptyList(), any(), any()) } returns mockk()
 
                     queryService.findDetail(clubId, userId, 1L, Type.SESSION)
                     verify {
                         scheduleMapper.toDetailResponse(
                             session,
-                            listOf(attendance),
+                            emptyList(),
                             ScheduleAttendanceStatus.ABSENT,
                             null,
                         )
                     }
                 }
 
-                it("출석 예정(UPCOMING)이면 attendedAt 없이 매퍼를 호출한다") {
+                it("출석 예정(UPCOMING)이면 attendedAt 없이, 참석 예정자(PENDING)를 참석자 목록으로 매퍼를 호출한다") {
                     val session =
                         SessionTestFixture.createSession(
                             id = 1L,
@@ -450,13 +483,13 @@ class GetScheduleQueryServiceTest :
                     every { sessionReader.getById(1L) } returns session
                     every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
                     every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
-                    every { scheduleMapper.toDetailResponse(session, listOf(attendance), any(), any()) } returns mockk()
+                    every { scheduleMapper.toDetailResponse(session, emptyList(), any(), any()) } returns mockk()
 
                     queryService.findDetail(clubId, userId, 1L, Type.SESSION)
                     verify {
                         scheduleMapper.toDetailResponse(
                             session,
-                            listOf(attendance),
+                            emptyList(),
                             ScheduleAttendanceStatus.OPEN,
                             null,
                         )

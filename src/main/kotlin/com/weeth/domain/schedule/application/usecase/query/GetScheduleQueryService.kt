@@ -12,11 +12,11 @@ import com.weeth.domain.schedule.application.dto.response.ScheduleAttendanceStat
 import com.weeth.domain.schedule.application.dto.response.ScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.ScheduleResponse
 import com.weeth.domain.schedule.application.exception.EventNotFoundException
-import com.weeth.domain.schedule.application.exception.SchedulePeriodInvalidException
 import com.weeth.domain.schedule.application.mapper.EventMapper
 import com.weeth.domain.schedule.application.mapper.ScheduleMapper
 import com.weeth.domain.schedule.domain.enums.Type
 import com.weeth.domain.schedule.domain.repository.EventRepository
+import com.weeth.domain.session.application.exception.EndBeforeStartException
 import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.domain.entity.Session
 import com.weeth.domain.session.domain.enums.SessionStatus
@@ -106,11 +106,12 @@ class GetScheduleQueryService(
             Type.SESSION -> {
                 val session = sessionReader.getById(id)
                 if (session.club.id != clubId) throw SessionNotFoundException()
-                val allAttendances = attendanceReader.findAllBySession(session)
+                val now = LocalDateTime.now()
+                val attendees = findAttendees(session, now)
                 val myAttendance = attendanceReader.findBySessionAndUserId(session, userId)
-                val myStatus = deriveAttendanceStatus(myAttendance, session)
+                val myStatus = deriveAttendanceStatus(myAttendance, session, now)
                 val attendedAt = myAttendance?.modifiedAt?.takeIf { myStatus == ScheduleAttendanceStatus.COMPLETED }
-                scheduleMapper.toDetailResponse(session, allAttendances, myStatus, attendedAt)
+                scheduleMapper.toDetailResponse(session, attendees, myStatus, attendedAt)
             }
         }
     }
@@ -123,7 +124,7 @@ class GetScheduleQueryService(
         end: LocalDateTime,
     ): AdminMonthlyScheduleResponse {
         clubPermissionPolicy.requireAdmin(clubId, userId)
-        if (start.isAfter(end)) throw SchedulePeriodInvalidException()
+        if (start.isAfter(end)) throw EndBeforeStartException()
 
         val events =
             if (cardinal != null) {
@@ -165,19 +166,25 @@ class GetScheduleQueryService(
             Type.SESSION -> {
                 val session = sessionReader.getById(id)
                 if (session.club.id != clubId) throw SessionNotFoundException()
-                scheduleMapper.toAdminDetailResponse(session, attendanceReader.findAllBySession(session))
+                scheduleMapper.toAdminDetailResponse(session, findAttendees(session, LocalDateTime.now()))
             }
         }
     }
 
+    // 한 요청 안에서 참석자 목록과 내 출석 상태가 같은 시점을 기준으로 판단되도록 now를 주입받는다
+    private fun findAttendees(
+        session: Session,
+        now: LocalDateTime,
+    ): List<Attendance> = attendanceReader.findAllBySession(session).filter { it.isShownAsAttendee(now) }
+
     private fun deriveAttendanceStatus(
         attendance: Attendance?,
         session: Session,
+        now: LocalDateTime,
     ): ScheduleAttendanceStatus {
-        val now = LocalDateTime.now()
         if (attendance == null) {
             return when {
-                now.isBefore(session.start.minusMinutes(10)) -> ScheduleAttendanceStatus.UPCOMING
+                session.isBeforeCheckIn(now) -> ScheduleAttendanceStatus.UPCOMING
                 session.status == SessionStatus.OPEN && session.isCheckInAllowed(now) -> ScheduleAttendanceStatus.OPEN
                 else -> ScheduleAttendanceStatus.ABSENT
             }

@@ -18,6 +18,7 @@ import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 import org.hibernate.annotations.OnDelete
 import org.hibernate.annotations.OnDeleteAction
+import java.time.LocalDateTime
 
 @Entity
 @Table(
@@ -63,6 +64,14 @@ class Attendance(
     }
 
     fun isPending(): Boolean = status == AttendanceStatus.PENDING
+
+    /**
+     * 일정 상세의 참석자 목록 노출 여부.
+     * 출석 체크가 열리기 전에는 참석 예정자(PENDING)를, 이후에는 실제 출석(ATTEND)한 인원만 보여 준다.
+     * 결석 기록은 출석 관리 화면에서 다룬다.
+     */
+    fun isShownAsAttendee(now: LocalDateTime): Boolean =
+        if (session.isBeforeCheckIn(now)) status == AttendanceStatus.PENDING else status == AttendanceStatus.ATTEND
 
     fun isWrong(code: Int): Boolean = !session.isCodeMatch(code)
 

@@ -446,6 +446,38 @@ class DeleteSessionUseCaseTest :
                 }
             }
 
+            it("이미 마감(CLOSED)된 세션은 체크인 허용 시간(종료 후 10분) 안이어도 정상 삭제된다") {
+                val session =
+                    SessionTestFixture.createSession(
+                        id = 1L,
+                        club = club,
+                        status = SessionStatus.CLOSED,
+                        start = LocalDateTime.now().minusHours(2),
+                        end = LocalDateTime.now().minusMinutes(3),
+                    )
+                every { sessionRepository.findByIdWithLock(1L) } returns session
+
+                useCase.delete(clubId, 1L, userId)
+
+                verify(exactly = 1) { sessionRepository.delete(session) }
+            }
+
+            it("마감 전(OPEN) 세션은 종료 후 10분 안이면 거부한다") {
+                val session =
+                    SessionTestFixture.createSession(
+                        id = 1L,
+                        club = club,
+                        start = LocalDateTime.now().minusHours(2),
+                        end = LocalDateTime.now().minusMinutes(3),
+                    )
+                every { sessionRepository.findByIdWithLock(1L) } returns session
+
+                shouldThrow<InProgressSessionDeleteException> {
+                    useCase.delete(clubId, 1L, userId)
+                }
+                verifyNothingDeleted()
+            }
+
             it("시작 10분 전 이전이면 진행 중이 아니므로 정상 삭제된다") {
                 val session =
                     SessionTestFixture.createSession(
