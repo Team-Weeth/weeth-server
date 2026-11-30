@@ -55,7 +55,7 @@ class ReleaseNoteAdminControllerTest :
         beforeTest { clearMocks(manageReleaseNoteUseCase, getReleaseNoteAdminQueryService) }
 
         describe("POST /api/v4/admin/release-notes") {
-            it("정상 작성이면 성공 코드 11604와 생성 id를 반환한다") {
+            it("정상 작성이면 성공 코드 11704와 생성 id를 반환한다") {
                 every { manageReleaseNoteUseCase.create(10L, any()) } returns ReleaseNoteIdResponse(12L)
 
                 mvc
@@ -77,7 +77,7 @@ class ReleaseNoteAdminControllerTest :
                     ).andExpect(status().isBadRequest)
             }
 
-            it("DEVELOPER가 아니면 403과 코드 21601을 반환한다") {
+            it("DEVELOPER가 아니면 403과 코드 21701을 반환한다") {
                 every { manageReleaseNoteUseCase.create(10L, any()) } throws NotDeveloperException()
 
                 mvc
@@ -86,12 +86,12 @@ class ReleaseNoteAdminControllerTest :
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""{"title":"제목","content":"<p>본문</p>"}"""),
                     ).andExpect(status().isForbidden)
-                    .andExpect(jsonPath("$.code").value(21601))
+                    .andExpect(jsonPath("$.code").value(21701))
             }
         }
 
         describe("PATCH /api/v4/admin/release-notes/{id}/status") {
-            it("상태 변경이면 성공 코드 11606을 반환한다") {
+            it("상태 변경이면 성공 코드 11706을 반환한다") {
                 justRun { manageReleaseNoteUseCase.updateStatus(10L, 12L, any()) }
 
                 mvc
@@ -107,7 +107,7 @@ class ReleaseNoteAdminControllerTest :
         }
 
         describe("DELETE /api/v4/admin/release-notes/{id}") {
-            it("삭제 성공 코드 11607을 반환한다") {
+            it("삭제 성공 코드 11707을 반환한다") {
                 justRun { manageReleaseNoteUseCase.delete(10L, 12L) }
 
                 mvc

@@ -33,7 +33,7 @@ class ReleaseNoteControllerTest :
         beforeTest { clearMocks(getReleaseNoteQueryService) }
 
         describe("GET /api/v4/release-notes") {
-            it("발행 노트 목록과 성공 코드 11600을 반환한다") {
+            it("발행 노트 목록과 성공 코드 11700을 반환한다") {
                 val summary =
                     ReleaseNoteSummaryResponse(
                         id = 12L,
@@ -55,13 +55,13 @@ class ReleaseNoteControllerTest :
         }
 
         describe("GET /api/v4/release-notes/{id}") {
-            it("DRAFT이거나 없는 노트면 404와 코드 21600을 반환한다") {
+            it("DRAFT이거나 없는 노트면 404와 코드 21700을 반환한다") {
                 every { getReleaseNoteQueryService.find(99L) } throws ReleaseNoteNotFoundException()
 
                 mvc
                     .perform(get("/api/v4/release-notes/99"))
                     .andExpect(status().isNotFound)
-                    .andExpect(jsonPath("$.code").value(21600))
+                    .andExpect(jsonPath("$.code").value(21700))
             }
         }
     })
