@@ -11,6 +11,12 @@ data class ReleaseNoteResponse(
     val title: String,
     @field:Schema(description = "카드 썸네일 이미지 URL", example = "https://...", nullable = true)
     val thumbnailUrl: String? = null,
+    @field:Schema(
+        description = "카드 썸네일 저장소 키. 수정(PUT) 시 썸네일을 그대로 유지하려면 이 값을 재전송한다.",
+        example = "RELEASE_NOTE/2026-11/2c0a4d45-ec94-4ec0-85e1-b489c2eaf9c3_thumbnail.png",
+        nullable = true,
+    )
+    val thumbnailStorageKey: String? = null,
     @field:Schema(description = "본문(tiptap HTML)", example = "<h3>...</h3>")
     val content: String,
     @field:Schema(description = "발행 상태", example = "PUBLISHED")

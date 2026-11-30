@@ -34,6 +34,7 @@ class ReleaseNoteMapper(
             id = releaseNote.id,
             title = releaseNote.title,
             thumbnailUrl = resolveThumbnail(releaseNote.thumbnailStorageKey),
+            thumbnailStorageKey = releaseNote.thumbnailStorageKey,
             content = releaseNote.content,
             status = releaseNote.status,
             releasedAt = releaseNote.releasedAt,
