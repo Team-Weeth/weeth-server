@@ -241,7 +241,7 @@ class ManageClubMemberUseCaseTest :
         }
 
         describe("join") {
-            context("이미 USER로 1개 동아리에 가입한 사용자가 가입 시도하는 경우") {
+            context("이미 USER 가입 한도에 도달한 사용자가 가입 시도하는 경우") {
                 it("ClubJoinLimitExceededException이 발생한다") {
                     val targetClub = ClubTestFixture.createClub(code = "JOIN-CODE")
                     val user = UserTestFixture.createRegisteredUser()
