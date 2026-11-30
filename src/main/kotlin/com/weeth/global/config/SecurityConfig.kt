@@ -57,9 +57,14 @@ class SecurityConfig(
                     // 왁뿌볼은 로그인 없는 게스트 게임이다. 접속 제한은 핸들러(origin·IP·인원)가 맡는다.
                     .requestMatchers("/ws/wax")
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/v4/minigame/wax/rankings")
+                    .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v4/clubs/*")
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v4/university/*")
+                    .permitAll()
+                    // 릴리즈 노트 공개 조회는 비로그인 포함 전체 허용. 백오피스(/api/v4/admin/release-notes)는 제외되어 로그인 필요.
+                    .requestMatchers(HttpMethod.GET, "/api/v4/release-notes", "/api/v4/release-notes/*")
                     .permitAll()
                     .requestMatchers(
                         "/v3/api-docs",
