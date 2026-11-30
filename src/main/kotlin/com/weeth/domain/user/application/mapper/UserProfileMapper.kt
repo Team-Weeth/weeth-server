@@ -4,10 +4,8 @@ import com.weeth.domain.file.domain.port.FileAccessUrlPort
 import com.weeth.domain.user.application.dto.request.CreateMultiProfileRequest
 import com.weeth.domain.user.application.dto.response.UserProfileClubResponse
 import com.weeth.domain.user.application.dto.response.UserProfileResponse
-import com.weeth.domain.user.application.dto.response.UserProfilesResponse
 import com.weeth.domain.user.domain.entity.User
 import com.weeth.domain.user.domain.entity.UserProfile
-import com.weeth.domain.user.domain.enums.PlatformRole
 import org.springframework.stereotype.Component
 
 @Component
@@ -38,11 +36,6 @@ class UserProfileMapper(
             bio = profile.bio,
             usingClubs = usingClubs,
         )
-
-    fun toListResponse(
-        profiles: List<UserProfileResponse>,
-        platformRole: PlatformRole? = null,
-    ): UserProfilesResponse = UserProfilesResponse(profiles = profiles, platformRole = platformRole)
 
     private fun resolveImage(storageKey: String?): String? = storageKey?.let(fileAccessUrlPort::resolve)
 }
