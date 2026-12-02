@@ -46,6 +46,6 @@ class ClubJoinPolicy(
 
     companion object {
         private const val MAX_LEAD_CLUBS = 1
-        private const val MAX_USER_CLUBS = 1
+        private const val MAX_USER_CLUBS = 3
     }
 }
