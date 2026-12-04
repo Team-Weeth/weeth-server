@@ -83,13 +83,10 @@ class DeleteSessionUseCase(
         }
     }
 
-    // 출석 체크와 같은 시간 기준으로 판단하며, 출석 기록 유실을 막기 위해 force로도 우회할 수 없다.
-    // 이미 마감(CLOSED)된 세션은 더 이상 출석이 기록되지 않으므로 체크인 허용 시간 안이어도 삭제를 허용한다
+    // 출석 체크와 같은 시간 기준으로 판단하며, 출석 기록 유실을 막기 위해 force로도 우회할 수 없다
     private fun validateNoInProgressSessions(sessions: List<Session>) {
         val now = LocalDateTime.now()
-        if (sessions.any { it.status == SessionStatus.OPEN && it.isCheckInAllowed(now) }) {
-            throw InProgressSessionDeleteException()
-        }
+        if (sessions.any { it.isAttendanceInProgress(now) }) throw InProgressSessionDeleteException()
     }
 
     private fun validateNoClosedSessions(

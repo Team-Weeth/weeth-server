@@ -107,6 +107,9 @@ class ScheduleMapper(
             code = session.code,
             totalAttendees = attendances.size,
             attendees = attendances.map { toAttendeeResponse(it) },
+            sessionGroupId = session.sessionGroup?.id,
+            recurrenceType = session.sessionGroup?.recurrenceType,
+            recurrenceEndDate = session.sessionGroup?.recurrenceEndDate,
         )
 
     private fun toAttendeeResponse(attendance: Attendance): AttendeeResponse =

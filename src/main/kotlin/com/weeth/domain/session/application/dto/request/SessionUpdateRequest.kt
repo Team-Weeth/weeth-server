@@ -1,7 +1,9 @@
 package com.weeth.domain.session.application.dto.request
 
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 data class SessionUpdateRequest(
@@ -16,4 +18,23 @@ data class SessionUpdateRequest(
     val start: LocalDateTime?,
     @field:Schema(description = "종료 시간 (null=변경 안 함)", example = "2026-03-27T22:00:00")
     val end: LocalDateTime?,
+    @field:Schema(
+        description = "기수 (null=변경 안 함). 반복 정기모임은 scope와 무관하게 그룹 전체에 적용되며, 출석이 처리된 회차가 있으면 변경할 수 없습니다",
+        example = "4",
+        nullable = true,
+    )
+    @field:Positive
+    val cardinal: Int? = null,
+    @field:Schema(
+        description = "반복 설정 (null=변경 안 함, NONE=반복 해제). 변경 시 반복 정기모임은 scope=THIS_AND_FUTURE만 허용되며 이 세션 이후 회차를 다시 만듭니다",
+        example = "WEEKLY",
+        nullable = true,
+    )
+    val recurrenceType: SessionRecurrenceOption? = null,
+    @field:Schema(
+        description = "반복 종료일 (null=변경 안 함). 반복 설정 시 시작일 기준 최대 1년",
+        example = "2026-06-30",
+        nullable = true,
+    )
+    val recurrenceEndDate: LocalDate? = null,
 )

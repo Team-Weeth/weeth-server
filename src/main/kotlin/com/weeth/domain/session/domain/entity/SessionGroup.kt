@@ -50,6 +50,25 @@ class SessionGroup(
     var endTime: LocalTime = endTime
         private set
 
+    fun changeCardinal(cardinal: Int) {
+        require(cardinal > 0) { "기수는 1 이상이어야 합니다" }
+        this.cardinal = cardinal
+    }
+
+    fun changeRecurrence(
+        recurrenceType: RecurrenceType,
+        recurrenceEndDate: LocalDate,
+    ) {
+        this.recurrenceType = recurrenceType
+        this.recurrenceEndDate = recurrenceEndDate
+    }
+
+    // 이후 회차가 분리·삭제되어 이 그룹에 남은 마지막 회차 날짜로 반복 종료일을 앞당긴다
+    fun truncateRecurrenceEndDate(lastDate: LocalDate) {
+        require(!lastDate.isAfter(recurrenceEndDate)) { "반복 종료일은 앞당기기만 할 수 있습니다" }
+        this.recurrenceEndDate = lastDate
+    }
+
     fun updateMetadata(
         title: String,
         startTime: LocalTime,
