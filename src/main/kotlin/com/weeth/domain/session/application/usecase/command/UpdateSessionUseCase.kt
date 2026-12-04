@@ -1,7 +1,6 @@
 package com.weeth.domain.session.application.usecase.command
 
 import com.weeth.domain.attendance.domain.entity.Attendance
-import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.domain.repository.AttendanceRepository
 import com.weeth.domain.cardinal.application.exception.CardinalNotFoundException
 import com.weeth.domain.cardinal.domain.repository.CardinalReader
@@ -18,6 +17,7 @@ import com.weeth.domain.session.application.exception.RecurrenceChangeScopeInval
 import com.weeth.domain.session.application.exception.RecurrenceEndDateBeforeStartException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateExceedsMaxException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateRequiredException
+import com.weeth.domain.session.application.exception.RecurrenceTypeRequiredException
 import com.weeth.domain.session.application.exception.SessionErrorCode
 import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.application.mapper.SessionMapper
@@ -80,30 +80,33 @@ class UpdateSessionUseCase(
         val newCardinal = request.cardinal?.takeIf { it != session.cardinal }
         val cardinalTargets = newCardinal?.let { prepareCardinalChange(clubId, session, it) }.orEmpty()
 
-        var deletedSessions = emptyList<Session>()
-        when {
-            recurrenceTarget != null -> {
-                val originalStart = session.start
-                updateSingleSession(session, request, effectiveStart, effectiveEnd, user)
-                deletedSessions =
+        val deletedSessions =
+            when {
+                recurrenceTarget != null -> {
                     applyRecurrenceChange(
                         session = session,
-                        originalStart = originalStart,
+                        request = request,
+                        effectiveStart = effectiveStart,
+                        effectiveEnd = effectiveEnd,
                         target = recurrenceTarget,
                         cardinal = newCardinal ?: session.cardinal,
                         user = user,
                         force = force,
                     )
-            }
+                }
 
-            !session.isRecurring || scope == UpdateScope.THIS_ONLY -> {
-                updateSingleSession(session, request, effectiveStart, effectiveEnd, user)
-            }
+                !session.isRecurring || scope == UpdateScope.THIS_ONLY -> {
+                    updateSingleSession(session, request, effectiveStart, effectiveEnd, user)
+                    // 반복 회차를 그룹 종료일 이후로 옮기면 종료일을 늘려, 그룹 종료일이 소속 회차를 항상 포함하게 한다
+                    session.sessionGroup?.extendEndDateToInclude(session.start.toLocalDate())
+                    emptyList()
+                }
 
-            else -> {
-                updateRecurringSessions(session, request, effectiveStart, effectiveEnd, user, force)
+                else -> {
+                    updateRecurringSessions(session, request, effectiveStart, effectiveEnd, user, force)
+                    emptyList()
+                }
             }
-        }
 
         if (newCardinal != null) applyCardinalChange(clubId, cardinalTargets, deletedSessions, newCardinal)
     }
@@ -118,16 +121,14 @@ class UpdateSessionUseCase(
     ): RecurrenceTarget? {
         if (request.recurrenceType == null && request.recurrenceEndDate == null) return null
         val group = session.sessionGroup
-        val type =
-            if (request.recurrenceType !=
-                null
-            ) {
-                request.recurrenceType.toRecurrenceType()
-            } else {
-                group?.recurrenceType
-            }
+        val requestedType = request.recurrenceType
+        val type = if (requestedType != null) requestedType.toRecurrenceType() else group?.recurrenceType
 
-        if (type == null) return if (group == null) null else RecurrenceTarget(null, null)
+        if (type == null) {
+            // 단일 세션에 종료일만 보내면 적용할 반복이 없으므로, 조용히 무시하지 않고 알린다
+            if (group == null && requestedType == null) throw RecurrenceTypeRequiredException()
+            return if (group == null) null else RecurrenceTarget(null, null)
+        }
 
         val endDate =
             request.recurrenceEndDate ?: group?.recurrenceEndDate ?: throw RecurrenceEndDateRequiredException()
@@ -138,6 +139,8 @@ class UpdateSessionUseCase(
     /**
      * 기수는 출석 대상자를 정하므로, 반복 정기모임이면 scope와 무관하게 그룹 전체에 적용한다.
      * 출석 기록을 새 기수 멤버로 다시 만들어야 해서, 처리된 출석이 하나라도 있으면 기록 유실을 막기 위해 거부한다.
+     * 체크인(ManageAttendanceUseCase.checkIn)은 세션이 아닌 출석 행만 잠그므로, 출석 행을 쓰기 잠금으로 읽고 검사해
+     * 검사 후 삭제 전에 체크인이 끼어들어 처리된 출석이 지워지는 일을 막는다. 잠금은 트랜잭션 끝까지 유지된다.
      */
     private fun prepareCardinalChange(
         clubId: Long,
@@ -147,7 +150,7 @@ class UpdateSessionUseCase(
         cardinalReader.findByClubIdAndCardinalNumber(clubId, newCardinal) ?: throw CardinalNotFoundException()
         val targets =
             session.sessionGroup?.let { sessionRepository.findAllBySessionGroupWithLock(it) } ?: listOf(session)
-        if (attendanceRepository.findAllBySessionIn(targets).any { !it.isPending() }) {
+        if (attendanceRepository.findAllBySessionInWithLock(targets).any { !it.isPending() }) {
             throw CardinalChangeNotAllowedException()
         }
         return targets
@@ -167,7 +170,7 @@ class UpdateSessionUseCase(
         remaining.mapNotNull { it.sessionGroup }.distinct().forEach { it.changeCardinal(newCardinal) }
 
         // 모두 PENDING임을 확인했으므로 멤버 출석 카운트를 되돌릴 필요 없이 지우고 다시 만든다
-        attendanceRepository.deleteAllBySessionIn(remaining)
+        deleteAttendancesOf(remaining)
         createAttendances(remaining, findActiveMembers(clubId, newCardinal))
     }
 
@@ -175,25 +178,34 @@ class UpdateSessionUseCase(
      * 반복 설정을 바꾼다. 이 세션은 유지하고, 같은 그룹의 이후 회차는 지운 뒤 새 규칙으로 다시 만든다.
      * 이전 회차는 건드리지 않으며, 기존 그룹이 있으면 그 그룹의 반복 유형·종료일을 갱신해 하나의 그룹으로 유지한다.
      *
+     * 이 세션의 정보(시작 시각 포함)는 이후 회차를 지우고 반영한 뒤에 바꾼다.
+     * 먼저 바꾸면 이전·이후 회차 구분이 바뀐 시각 기준으로 흔들리고, 이후 회차 자리로 옮길 때
+     * 아직 지워지지 않은 행과 uk_session_group_start가 충돌한다.
+     *
      * @return 삭제된 이후 회차
      */
     private fun applyRecurrenceChange(
         session: Session,
-        originalStart: LocalDateTime,
+        request: SessionUpdateRequest,
+        effectiveStart: LocalDateTime,
+        effectiveEnd: LocalDateTime,
         target: RecurrenceTarget,
         cardinal: Int,
         user: User,
         force: Boolean,
     ): List<Session> {
-        target.endDate?.let { validateRecurrenceEndDate(session.start.toLocalDate(), it) }
+        target.endDate?.let { validateRecurrenceEndDate(effectiveStart.toLocalDate(), it) }
 
+        val originalStart = session.start
         val originalGroup = session.sessionGroup
         val groupSessions = originalGroup?.let { sessionRepository.findAllBySessionGroupWithLock(it) }.orEmpty()
-        val previous = groupSessions.filter { it.start.isBefore(originalStart) }
-        val following = groupSessions.filter { it.id != session.id && !it.start.isBefore(originalStart) }
+        val others = groupSessions.filter { it.id != session.id }
+        val previous = others.filter { it.start.isBefore(originalStart) }
+        val following = others.filterNot { it.start.isBefore(originalStart) }
 
         validateDeletable(following, force)
         deleteWithAttendances(following)
+        updateSingleSession(session, request, effectiveStart, effectiveEnd, user)
 
         val type = target.type
         if (type == null) {
@@ -246,17 +258,21 @@ class UpdateSessionUseCase(
         if (sessions.isEmpty()) return
         attendanceRepository
             .findAllBySessionInAndClubMemberMemberStatusWithLock(sessions, MemberStatus.ACTIVE)
-            .forEach {
-                when (it.status) {
-                    AttendanceStatus.ATTEND -> it.clubMember.removeAttend()
-                    AttendanceStatus.ABSENT -> it.clubMember.removeAbsent()
-                    else -> Unit
-                }
-            }
-        attendanceRepository.deleteAllBySessionIn(sessions)
+            .forEach { it.rollbackMemberCount() }
+        deleteAttendancesOf(sessions)
         sessionRepository.deleteAll(sessions)
         // 같은 그룹에 같은 시작 시각의 회차를 다시 만들 수 있어(uk_session_group_start), 삽입 전에 삭제를 반영한다
         sessionRepository.flush()
+    }
+
+    /**
+     * 출석을 엔티티 단위로 지우고 바로 반영한다.
+     * 벌크 삭제(deleteAllBySessionIn)는 영속성 컨텍스트를 비워, 이후 세션·그룹 변경이 detached 엔티티에 적용되어 유실된다.
+     * Hibernate는 삽입을 삭제보다 먼저 실행하므로, 같은 (세션, 멤버) 출석을 다시 만들기 전에 flush한다.
+     */
+    private fun deleteAttendancesOf(sessions: List<Session>) {
+        attendanceRepository.deleteAll(attendanceRepository.findAllBySessionIn(sessions))
+        attendanceRepository.flush()
     }
 
     // 이전 회차가 남으면 그 마지막 날짜로 반복을 끝내고, 남지 않으면 그룹을 지운다
@@ -267,7 +283,7 @@ class UpdateSessionUseCase(
         if (previous.isEmpty()) {
             sessionGroupRepository.delete(group)
         } else {
-            group.truncateRecurrenceEndDate(previous.maxOf { it.start }.toLocalDate())
+            group.endAt(previous.maxOf { it.start }.toLocalDate())
         }
     }
 

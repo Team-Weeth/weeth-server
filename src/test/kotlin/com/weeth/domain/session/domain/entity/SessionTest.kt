@@ -57,16 +57,21 @@ class SessionTest :
             closed.isAttendanceInProgress(start) shouldBe false
         }
 
-        "SessionGroup.truncateRecurrenceEndDate는 종료일을 앞당기기만 한다" {
+        "SessionGroup.extendEndDateToInclude는 종료일보다 늦은 날짜일 때만 종료일을 늘린다" {
             val group =
                 SessionTestFixture.createSessionGroup(recurrenceEndDate = java.time.LocalDate.of(2026, 6, 30))
 
-            shouldThrow<IllegalArgumentException> {
-                group.truncateRecurrenceEndDate(
-                    java.time.LocalDate.of(2026, 7, 1),
-                )
-            }
-            group.truncateRecurrenceEndDate(java.time.LocalDate.of(2026, 5, 1))
-            group.recurrenceEndDate shouldBe java.time.LocalDate.of(2026, 5, 1)
+            group.extendEndDateToInclude(java.time.LocalDate.of(2026, 5, 1))
+            group.recurrenceEndDate shouldBe java.time.LocalDate.of(2026, 6, 30)
+            group.extendEndDateToInclude(java.time.LocalDate.of(2026, 7, 7))
+            group.recurrenceEndDate shouldBe java.time.LocalDate.of(2026, 7, 7)
+        }
+
+        "SessionGroup.endAt은 기존 종료일보다 늦은 날짜도 받는다 (개별 이동된 기존 데이터 대응)" {
+            val group =
+                SessionTestFixture.createSessionGroup(recurrenceEndDate = java.time.LocalDate.of(2026, 6, 30))
+
+            group.endAt(java.time.LocalDate.of(2026, 7, 14))
+            group.recurrenceEndDate shouldBe java.time.LocalDate.of(2026, 7, 14)
         }
     })

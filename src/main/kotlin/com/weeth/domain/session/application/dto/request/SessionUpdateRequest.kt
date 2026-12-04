@@ -32,7 +32,7 @@ data class SessionUpdateRequest(
     )
     val recurrenceType: SessionRecurrenceOption? = null,
     @field:Schema(
-        description = "반복 종료일 (null=변경 안 함). 반복 설정 시 시작일 기준 최대 1년",
+        description = "반복 종료일 (null=변경 안 함). 반복 설정 시 시작일 기준 최대 1년. 반복이 아닌 정기모임은 recurrenceType과 함께 보내야 합니다",
         example = "2026-06-30",
         nullable = true,
     )

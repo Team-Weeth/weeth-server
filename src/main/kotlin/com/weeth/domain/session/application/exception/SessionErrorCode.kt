@@ -65,4 +65,7 @@ enum class SessionErrorCode(
         HttpStatus.BAD_REQUEST,
         "반복 설정은 '이 세션 및 이후' 범위로만 변경할 수 있습니다.",
     ),
+
+    @ExplainError("반복이 아닌 정기모임을 수정하면서 recurrenceType 없이 recurrenceEndDate만 보냈을 때 발생합니다.")
+    RECURRENCE_TYPE_REQUIRED(20313, HttpStatus.BAD_REQUEST, "반복 종료일을 설정하려면 반복 유형도 함께 보내야 합니다."),
 }

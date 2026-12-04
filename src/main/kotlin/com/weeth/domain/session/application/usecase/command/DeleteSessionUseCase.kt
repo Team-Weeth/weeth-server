@@ -1,7 +1,5 @@
 package com.weeth.domain.session.application.usecase.command
 
-import com.weeth.domain.attendance.domain.entity.Attendance
-import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.domain.repository.AttendanceRepository
 import com.weeth.domain.club.domain.enums.MemberStatus
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
@@ -73,7 +71,7 @@ class DeleteSessionUseCase(
                         MemberStatus.ACTIVE,
                     )
 
-                rollbackAttendances(attendances)
+                attendances.forEach { it.rollbackMemberCount() }
                 attendanceRepository.deleteAllBySessionIn(futureSessions)
                 sessionRepository.deleteAll(futureSessions)
 
@@ -133,7 +131,7 @@ class DeleteSessionUseCase(
                 MemberStatus.ACTIVE,
             )
 
-        rollbackAttendances(attendances)
+        attendances.forEach { it.rollbackMemberCount() }
         attendanceRepository.deleteAllBySessionIn(sessions)
         sessionRepository.deleteAll(sessions)
         sessionGroupRepository.delete(group)
@@ -142,20 +140,10 @@ class DeleteSessionUseCase(
     private fun deleteSingleSession(session: Session) {
         val attendances =
             attendanceRepository.findAllBySessionAndClubMemberMemberStatusWithLock(session, MemberStatus.ACTIVE)
-        rollbackAttendances(attendances)
+        attendances.forEach { it.rollbackMemberCount() }
 
         attendanceRepository.deleteAllBySession(session)
         sessionRepository.delete(session)
-    }
-
-    private fun rollbackAttendances(attendances: List<Attendance>) {
-        attendances.forEach { a ->
-            when (a.status) {
-                AttendanceStatus.ATTEND -> a.clubMember.removeAttend()
-                AttendanceStatus.ABSENT -> a.clubMember.removeAbsent()
-                else -> Unit
-            }
-        }
     }
 
     private fun deleteGroupIfEmpty(group: SessionGroup) {

@@ -21,6 +21,7 @@ import com.weeth.domain.session.application.exception.InProgressSessionDeleteExc
 import com.weeth.domain.session.application.exception.RecurrenceChangeScopeInvalidException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateExceedsMaxException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateRequiredException
+import com.weeth.domain.session.application.exception.RecurrenceTypeRequiredException
 import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.application.mapper.SessionMapper
 import com.weeth.domain.session.domain.entity.Session
@@ -108,8 +109,10 @@ class UpdateSessionUseCaseTest :
             every { attendanceRepository.saveAll(any<Iterable<Attendance>>()) } answers {
                 firstArg<Iterable<Attendance>>().toList().also { savedAttendances += it }
             }
-            every { attendanceRepository.deleteAllBySessionIn(any()) } just runs
+            every { attendanceRepository.deleteAll(any<Iterable<Attendance>>()) } just runs
+            every { attendanceRepository.flush() } just runs
             every { attendanceRepository.findAllBySessionIn(any()) } returns emptyList()
+            every { attendanceRepository.findAllBySessionInWithLock(any()) } returns emptyList()
             every {
                 attendanceRepository.findAllBySessionInAndClubMemberMemberStatusWithLock(any(), any())
             } returns emptyList()
@@ -428,7 +431,7 @@ class UpdateSessionUseCaseTest :
                 useCase.update(clubId, 1L, request(cardinal = 2), userId)
 
                 session.cardinal shouldBe 2
-                verify(exactly = 1) { attendanceRepository.deleteAllBySessionIn(listOf(session)) }
+                verify(exactly = 1) { attendanceRepository.deleteAll(any<Iterable<Attendance>>()) }
                 savedAttendances.map { it.session to it.clubMember } shouldContainExactly listOf(session to member)
                 verify(exactly = 1) { clubMemberCardinalReader.findAllByClubIdAndCardinalNumber(clubId, 2, any()) }
             }
@@ -454,7 +457,7 @@ class UpdateSessionUseCaseTest :
 
                 useCase.update(clubId, 1L, request(cardinal = 1), userId)
 
-                verify(exactly = 0) { attendanceRepository.deleteAllBySessionIn(any()) }
+                verify(exactly = 0) { attendanceRepository.deleteAll(any<Iterable<Attendance>>()) }
                 verify(exactly = 0) { cardinalReader.findByClubIdAndCardinalNumber(any(), any()) }
             }
 
@@ -462,17 +465,17 @@ class UpdateSessionUseCaseTest :
                 val group = weeklyGroup(LocalDate.of(2027, 1, 11))
                 val s1 = sessionAt(1L, at(1, 4), group)
                 val s2 = sessionAt(2L, at(1, 11), group)
-                val processed = AttendanceTestFixture.createAttendance(s1, member).apply { attend() }
                 every { sessionRepository.findByIdWithLock(2L) } returns s2
                 every { sessionRepository.findAllBySessionGroupWithLock(group) } returns listOf(s1, s2)
-                every { attendanceRepository.findAllBySessionIn(listOf(s1, s2)) } returns listOf(processed)
+                val processed = AttendanceTestFixture.createAttendance(s1, member).apply { attend() }
+                every { attendanceRepository.findAllBySessionInWithLock(listOf(s1, s2)) } returns listOf(processed)
 
                 shouldThrow<CardinalChangeNotAllowedException> {
                     useCase.update(clubId, 2L, request(cardinal = 2), userId, UpdateScope.THIS_AND_FUTURE, force = true)
                 }
                 s2.cardinal shouldBe 1
                 group.cardinal shouldBe 1
-                verify(exactly = 0) { attendanceRepository.deleteAllBySessionIn(any()) }
+                verify(exactly = 0) { attendanceRepository.deleteAll(any<Iterable<Attendance>>()) }
             }
 
             it("동아리에 없는 기수면 CardinalNotFoundException을 던진다") {
@@ -546,6 +549,16 @@ class UpdateSessionUseCaseTest :
                 savedAttendances shouldHaveSize 3
             }
 
+            it("단일 세션에 반복 유형 없이 종료일만 보내면 RecurrenceTypeRequiredException을 던진다") {
+                val session = sessionAt(1L, at(1, 4))
+                every { sessionRepository.findByIdWithLock(1L) } returns session
+
+                shouldThrow<RecurrenceTypeRequiredException> {
+                    useCase.update(clubId, 1L, request(recurrenceEndDate = LocalDate.of(2027, 1, 25)), userId)
+                }
+                session.sessionGroup shouldBe null
+            }
+
             it("단일 → 반복에서 종료일이 없으면 RecurrenceEndDateRequiredException을 던진다") {
                 val session = sessionAt(1L, at(1, 4))
                 every { sessionRepository.findByIdWithLock(1L) } returns session
@@ -595,6 +608,109 @@ class UpdateSessionUseCaseTest :
                 verify(exactly = 1) { sessionRepository.flush() }
                 verify(exactly = 0) { sessionGroupRepository.delete(any()) }
                 savedSessions shouldHaveSize 0
+            }
+
+            it("기수 변경은 대상 출석 행을 쓰기 잠금으로 읽어 검사한다 (체크인과 같은 행에서 순서를 정한다)") {
+                val session = sessionAt(1L, at(1, 4))
+                every { sessionRepository.findByIdWithLock(1L) } returns session
+
+                useCase.update(clubId, 1L, request(cardinal = 2), userId)
+
+                verify(exactly = 1) { attendanceRepository.findAllBySessionInWithLock(listOf(session)) }
+            }
+
+            it("시작을 이후 회차 자리로 옮기며 반복을 바꾸면, 이후 회차를 지워 반영한 뒤에 이 세션의 시작을 바꾼다") {
+                val group = weeklyGroup(LocalDate.of(2027, 1, 18))
+                val s1 = sessionAt(1L, at(1, 4), group)
+                val s2 = sessionAt(2L, at(1, 11), group)
+                val s3 = sessionAt(3L, at(1, 18), group)
+                every { sessionRepository.findByIdWithLock(1L) } returns s1
+                every { sessionRepository.findAllBySessionGroupWithLock(group) } returns listOf(s1, s2, s3)
+                var startWhenFlushed: LocalDateTime? = null
+                every { sessionRepository.flush() } answers { startWhenFlushed = s1.start }
+
+                useCase.update(
+                    clubId,
+                    1L,
+                    SessionUpdateRequest(
+                        title = null,
+                        content = null,
+                        location = null,
+                        start = at(1, 11),
+                        end = at(1, 11).plusHours(2),
+                        recurrenceEndDate = LocalDate.of(2027, 1, 25),
+                    ),
+                    userId,
+                    UpdateScope.THIS_AND_FUTURE,
+                )
+
+                startWhenFlushed shouldBe at(1, 4)
+                verify(exactly = 1) { sessionRepository.deleteAll(listOf(s2, s3)) }
+                s1.start shouldBe at(1, 11)
+                savedSessions.map { it.start } shouldContainExactly listOf(at(1, 18), at(1, 25))
+            }
+
+            it("첫 회차의 시작을 앞당기며 반복을 해제해도 자기 자신을 이전 회차로 보지 않고 그룹을 삭제한다") {
+                val group = weeklyGroup(LocalDate.of(2027, 1, 11))
+                val s1 = sessionAt(1L, at(1, 4), group)
+                val s2 = sessionAt(2L, at(1, 11), group)
+                every { sessionRepository.findByIdWithLock(1L) } returns s1
+                every { sessionRepository.findAllBySessionGroupWithLock(group) } returns listOf(s1, s2)
+
+                useCase.update(
+                    clubId,
+                    1L,
+                    SessionUpdateRequest(
+                        title = null,
+                        content = null,
+                        location = null,
+                        start = at(1, 3),
+                        end = at(1, 3).plusHours(2),
+                        recurrenceType = SessionRecurrenceOption.NONE,
+                    ),
+                    userId,
+                    UpdateScope.THIS_AND_FUTURE,
+                )
+
+                s1.start shouldBe at(1, 3)
+                s1.sessionGroup shouldBe null
+                verify(exactly = 1) { sessionGroupRepository.delete(group) }
+            }
+
+            it("THIS_ONLY로 반복 회차를 그룹 종료일 이후로 옮기면 그룹 종료일을 그 날짜까지 늘린다") {
+                val group = weeklyGroup(LocalDate.of(2027, 1, 31))
+                val s1 = sessionAt(1L, at(1, 4), group)
+                every { sessionRepository.findByIdWithLock(1L) } returns s1
+
+                useCase.update(
+                    clubId,
+                    1L,
+                    SessionUpdateRequest(null, null, null, at(2, 7), at(2, 7).plusHours(2)),
+                    userId,
+                    UpdateScope.THIS_ONLY,
+                )
+
+                group.recurrenceEndDate shouldBe LocalDate.of(2027, 2, 7)
+            }
+
+            it("종료일을 넘겨 옮겨진 회차가 남은 기존 데이터에서도 반복 해제가 실패하지 않는다") {
+                // 리뷰 시나리오: 종료일 1/31 그룹에서 개별 이동으로 2/7·2/14 회차가 생긴 뒤 2/14에서 반복 해제
+                val group = weeklyGroup(LocalDate.of(2027, 1, 31))
+                val movedA = sessionAt(10L, at(2, 7), group)
+                val movedB = sessionAt(11L, at(2, 14), group)
+                every { sessionRepository.findByIdWithLock(11L) } returns movedB
+                every { sessionRepository.findAllBySessionGroupWithLock(group) } returns listOf(movedA, movedB)
+
+                useCase.update(
+                    clubId,
+                    11L,
+                    request(recurrenceType = SessionRecurrenceOption.NONE),
+                    userId,
+                    UpdateScope.THIS_AND_FUTURE,
+                )
+
+                movedB.sessionGroup shouldBe null
+                group.recurrenceEndDate shouldBe LocalDate.of(2027, 2, 7)
             }
 
             it("반복 → 단일에서 이전 회차가 없으면 그룹을 삭제한다") {
@@ -687,7 +803,7 @@ class UpdateSessionUseCaseTest :
                 group.cardinal shouldBe 2
                 savedSessions.all { it.cardinal == 2 } shouldBe true
                 // 삭제된 s2는 기수 변경 대상에서 빠진다
-                verify(exactly = 1) { attendanceRepository.deleteAllBySessionIn(listOf(s1)) }
+                verify(exactly = 1) { attendanceRepository.findAllBySessionIn(listOf(s1)) }
             }
 
             it("지워질 이후 회차에 마감된 회차가 있으면 force=false일 때 20305로 거부한다") {
@@ -752,18 +868,8 @@ class UpdateSessionUseCaseTest :
                 val group = weeklyGroup(LocalDate.of(2027, 1, 11))
                 val s1 = sessionAt(1L, at(1, 4), group)
                 val s2 = sessionAt(2L, at(1, 11), group, status = SessionStatus.CLOSED)
-                val attendedMember = mockk<ClubMember>(relaxed = true)
-                val absentMember = mockk<ClubMember>(relaxed = true)
-                val attended =
-                    mockk<Attendance> {
-                        every { status } returns AttendanceStatus.ATTEND
-                        every { clubMember } returns attendedMember
-                    }
-                val absent =
-                    mockk<Attendance> {
-                        every { status } returns AttendanceStatus.ABSENT
-                        every { clubMember } returns absentMember
-                    }
+                val attended = mockk<Attendance>(relaxed = true)
+                val absent = mockk<Attendance>(relaxed = true)
                 every { sessionRepository.findByIdWithLock(1L) } returns s1
                 every { sessionRepository.findAllBySessionGroupWithLock(group) } returns listOf(s1, s2)
                 every {
@@ -779,9 +885,9 @@ class UpdateSessionUseCaseTest :
                     force = true,
                 )
 
-                verify(exactly = 1) { attendedMember.removeAttend() }
-                verify(exactly = 1) { absentMember.removeAbsent() }
-                verify(exactly = 1) { attendanceRepository.deleteAllBySessionIn(listOf(s2)) }
+                verify(exactly = 1) { attended.rollbackMemberCount() }
+                verify(exactly = 1) { absent.rollbackMemberCount() }
+                verify(exactly = 1) { attendanceRepository.findAllBySessionIn(listOf(s2)) }
             }
         }
     })

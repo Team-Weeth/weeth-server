@@ -63,10 +63,17 @@ class SessionGroup(
         this.recurrenceEndDate = recurrenceEndDate
     }
 
-    // 이후 회차가 분리·삭제되어 이 그룹에 남은 마지막 회차 날짜로 반복 종료일을 앞당긴다
-    fun truncateRecurrenceEndDate(lastDate: LocalDate) {
-        require(!lastDate.isAfter(recurrenceEndDate)) { "반복 종료일은 앞당기기만 할 수 있습니다" }
+    /**
+     * 이후 회차가 분리·삭제된 뒤, 그룹에 남은 마지막 회차 날짜를 반복 종료일로 삼는다.
+     * 회차를 개별 이동(THIS_ONLY)해 종료일을 넘긴 기존 데이터가 있을 수 있어, 앞당기는 경우로 제한하지 않는다.
+     */
+    fun endAt(lastDate: LocalDate) {
         this.recurrenceEndDate = lastDate
+    }
+
+    // 회차를 개별 이동해 종료일 이후로 옮기면, 그룹 종료일이 소속 회차를 모두 포함하도록 늘린다
+    fun extendEndDateToInclude(date: LocalDate) {
+        if (date.isAfter(recurrenceEndDate)) this.recurrenceEndDate = date
     }
 
     fun updateMetadata(
