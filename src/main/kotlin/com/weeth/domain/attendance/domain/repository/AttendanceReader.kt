@@ -27,6 +27,11 @@ interface AttendanceReader {
 
     fun findAllBySession(session: Session): List<Attendance>
 
+    fun existsBySessionInAndStatusNot(
+        sessions: Collection<Session>,
+        status: AttendanceStatus,
+    ): Boolean
+
     fun findBySessionAndUserId(
         session: Session,
         userId: Long,

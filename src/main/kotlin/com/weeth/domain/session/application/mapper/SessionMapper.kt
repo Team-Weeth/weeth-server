@@ -9,6 +9,7 @@ import com.weeth.domain.session.application.dto.response.SessionInfosResponse
 import com.weeth.domain.session.application.dto.response.SessionResponse
 import com.weeth.domain.session.domain.entity.Session
 import com.weeth.domain.session.domain.entity.SessionGroup
+import com.weeth.domain.session.domain.enums.RecurrenceType
 import com.weeth.domain.session.domain.enums.SessionGroupStatus
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.domain.service.RecurringSessionPolicy
@@ -163,4 +164,41 @@ class SessionMapper(
                 sessionGroup = sessionGroup,
             )
         }
+
+    // 수정으로 반복 회차를 다시 만들 때, 기준 세션의 정보를 이어받은 회차를 만든다
+    fun toRecurringCopies(
+        base: Session,
+        cardinal: Int,
+        user: User,
+        sessionGroup: SessionGroup,
+        schedules: List<Pair<LocalDateTime, LocalDateTime>>,
+    ): List<Session> =
+        schedules.map { (start, end) ->
+            Session.create(
+                club = base.club,
+                title = base.title,
+                content = base.content,
+                location = base.location,
+                cardinal = cardinal,
+                start = start,
+                end = end,
+                user = user,
+                sessionGroup = sessionGroup,
+            )
+        }
+
+    fun toSessionGroup(
+        base: Session,
+        recurrenceType: RecurrenceType,
+        recurrenceEndDate: LocalDate,
+        cardinal: Int,
+    ): SessionGroup =
+        SessionGroup(
+            title = base.title,
+            recurrenceType = recurrenceType,
+            recurrenceEndDate = recurrenceEndDate,
+            cardinal = cardinal,
+            startTime = base.start.toLocalTime(),
+            endTime = base.end.toLocalTime(),
+        )
 }

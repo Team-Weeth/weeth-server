@@ -115,6 +115,19 @@ class Session(
         this.user = user
     }
 
+    fun changeCardinal(cardinal: Int) {
+        require(cardinal > 0) { "기수는 1 이상이어야 합니다" }
+        this.cardinal = cardinal
+    }
+
+    fun attachToGroup(group: SessionGroup) {
+        this.sessionGroup = group
+    }
+
+    fun detachFromGroup() {
+        this.sessionGroup = null
+    }
+
     fun isCodeMatch(code: Int): Boolean = this.code == code
 
     fun isInProgress(now: LocalDateTime): Boolean = !now.isBefore(start) && !now.isAfter(end)
@@ -123,6 +136,9 @@ class Session(
 
     fun isCheckInAllowed(now: LocalDateTime): Boolean =
         !now.isBefore(checkInOpensAt()) && !now.isAfter(end.plusMinutes(CHECK_IN_GRACE_MINUTES))
+
+    // 마감(CLOSED)된 세션은 더 이상 출석이 기록되지 않으므로 체크인 허용 시간 안이어도 진행 중이 아니다
+    fun isAttendanceInProgress(now: LocalDateTime): Boolean = status == SessionStatus.OPEN && isCheckInAllowed(now)
 
     private fun checkInOpensAt(): LocalDateTime = start.minusMinutes(CHECK_IN_GRACE_MINUTES)
 
