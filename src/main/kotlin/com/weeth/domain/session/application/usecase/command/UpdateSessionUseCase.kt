@@ -13,10 +13,12 @@ import com.weeth.domain.session.application.exception.CardinalChangeNotAllowedEx
 import com.weeth.domain.session.application.exception.ClosedSessionIncludedException
 import com.weeth.domain.session.application.exception.EndBeforeStartException
 import com.weeth.domain.session.application.exception.InProgressSessionDeleteException
+import com.weeth.domain.session.application.exception.RecurrenceChangeNotAllowedException
 import com.weeth.domain.session.application.exception.RecurrenceChangeScopeInvalidException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateBeforeStartException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateExceedsMaxException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateRequiredException
+import com.weeth.domain.session.application.exception.RecurrenceTypeChangeNotAllowedException
 import com.weeth.domain.session.application.exception.RecurrenceTypeRequiredException
 import com.weeth.domain.session.application.exception.SessionErrorCode
 import com.weeth.domain.session.application.exception.SessionNotFoundException
@@ -77,6 +79,7 @@ class UpdateSessionUseCase(
         if (recurrenceTarget != null && session.isRecurring && scope == UpdateScope.THIS_ONLY) {
             throw RecurrenceChangeScopeInvalidException()
         }
+        if (recurrenceTarget != null) validateRecurrenceRuleChangeable(session, recurrenceTarget)
         val newCardinal = request.cardinal?.takeIf { it != session.cardinal }
         val cardinalTargets = newCardinal?.let { prepareCardinalChange(clubId, session, it) }.orEmpty()
 
@@ -109,6 +112,23 @@ class UpdateSessionUseCase(
             }
 
         if (newCardinal != null) applyCardinalChange(clubId, cardinalTargets, deletedSessions, newCardinal)
+    }
+
+    // 이미 처리된 출석은 회차 구조(반복 여부·주기)를 전제로 하므로, 처리 이후엔 종료일 조정만 허용한다
+    private fun validateRecurrenceRuleChangeable(
+        session: Session,
+        target: RecurrenceTarget,
+    ) {
+        val group = session.sessionGroup
+        if (group != null && target.type != null && target.type == group.recurrenceType) return
+        val targets = group?.let { sessionRepository.findAllBySessionGroupWithLock(it) } ?: listOf(session)
+        // 유형을 바꿔도 그룹을 분리하지 않으므로, 이전 회차가 있으면 그 회차까지 새 유형 소속으로 보이게 된다
+        if (target.type != null && targets.any { it.id != session.id && it.start.isBefore(session.start) }) {
+            throw RecurrenceTypeChangeNotAllowedException()
+        }
+        if (attendanceRepository.findAllBySessionInWithLock(targets).any { !it.isPending() }) {
+            throw RecurrenceChangeNotAllowedException()
+        }
     }
 
     /**

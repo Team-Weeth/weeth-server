@@ -68,4 +68,20 @@ enum class SessionErrorCode(
 
     @ExplainError("반복이 아닌 정기모임을 수정하면서 recurrenceType 없이 recurrenceEndDate만 보냈을 때 발생합니다.")
     RECURRENCE_TYPE_REQUIRED(20313, HttpStatus.BAD_REQUEST, "반복 종료일을 설정하려면 반복 유형도 함께 보내야 합니다."),
+
+    @ExplainError(
+        "출석(ATTEND/ABSENT)이 처리된 회차가 있는 반복 정기모임의 반복을 해제(NONE)하거나 반복 유형을 바꾸려 할 때, 또는 출석이 처리된 단일 정기모임을 반복으로 바꾸려 할 때 발생합니다. 종료일 변경은 허용됩니다.",
+    )
+    RECURRENCE_CHANGE_NOT_ALLOWED(
+        20314,
+        HttpStatus.CONFLICT,
+        "출석이 처리된 정기모임은 반복 여부·유형을 변경할 수 없습니다.",
+    ),
+
+    @ExplainError("이전 회차가 있는 반복 정기모임의 반복 유형을 바꾸려 할 때 발생합니다. 첫 회차에서만 유형을 바꿀 수 있습니다.")
+    RECURRENCE_TYPE_CHANGE_NOT_ALLOWED(
+        20315,
+        HttpStatus.CONFLICT,
+        "이전 회차가 있는 반복 정기모임은 반복 유형을 변경할 수 없습니다.",
+    ),
 }

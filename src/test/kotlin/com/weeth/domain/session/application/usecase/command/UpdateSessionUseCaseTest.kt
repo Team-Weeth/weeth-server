@@ -18,9 +18,11 @@ import com.weeth.domain.session.application.dto.request.SessionUpdateRequest
 import com.weeth.domain.session.application.exception.CardinalChangeNotAllowedException
 import com.weeth.domain.session.application.exception.ClosedSessionIncludedException
 import com.weeth.domain.session.application.exception.InProgressSessionDeleteException
+import com.weeth.domain.session.application.exception.RecurrenceChangeNotAllowedException
 import com.weeth.domain.session.application.exception.RecurrenceChangeScopeInvalidException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateExceedsMaxException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateRequiredException
+import com.weeth.domain.session.application.exception.RecurrenceTypeChangeNotAllowedException
 import com.weeth.domain.session.application.exception.RecurrenceTypeRequiredException
 import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.application.mapper.SessionMapper
@@ -488,6 +490,104 @@ class UpdateSessionUseCaseTest :
             }
         }
 
+        describe("출석 처리 후 반복 규칙 변경 제한") {
+            fun processedGroup(): Triple<SessionGroup, Session, Session> {
+                val group = weeklyGroup(LocalDate.of(2027, 1, 18))
+                val s1 = sessionAt(1L, at(1, 4), group)
+                val s2 = sessionAt(2L, at(1, 11), group)
+                every { sessionRepository.findByIdWithLock(2L) } returns s2
+                every { sessionRepository.findAllBySessionGroupWithLock(group) } returns listOf(s1, s2)
+                val processed = AttendanceTestFixture.createAttendance(s1, member).apply { attend() }
+                every { attendanceRepository.findAllBySessionInWithLock(listOf(s1, s2)) } returns listOf(processed)
+                return Triple(group, s1, s2)
+            }
+
+            it("처리된 출석이 있으면 반복 해제(NONE)를 거부한다") {
+                val (group, _, s2) = processedGroup()
+
+                shouldThrow<RecurrenceChangeNotAllowedException> {
+                    useCase.update(
+                        clubId,
+                        2L,
+                        request(recurrenceType = SessionRecurrenceOption.NONE),
+                        userId,
+                        UpdateScope.THIS_AND_FUTURE,
+                        force = true,
+                    )
+                }
+                s2.sessionGroup shouldBe group
+                verify(exactly = 0) { sessionRepository.deleteAll(any<Iterable<Session>>()) }
+            }
+
+            it("처리된 출석이 있으면 반복 유형 변경을 거부한다") {
+                val (group, s1, _) = processedGroup()
+                every { sessionRepository.findByIdWithLock(1L) } returns s1
+
+                shouldThrow<RecurrenceChangeNotAllowedException> {
+                    useCase.update(
+                        clubId,
+                        1L,
+                        request(recurrenceType = SessionRecurrenceOption.DAILY),
+                        userId,
+                        UpdateScope.THIS_AND_FUTURE,
+                    )
+                }
+                group.recurrenceType shouldBe RecurrenceType.WEEKLY
+            }
+
+            it("처리된 출석이 있어도 종료일 변경은 허용한다") {
+                val (group, _, _) = processedGroup()
+
+                useCase.update(
+                    clubId,
+                    2L,
+                    request(recurrenceEndDate = LocalDate.of(2027, 1, 25)),
+                    userId,
+                    UpdateScope.THIS_AND_FUTURE,
+                )
+
+                group.recurrenceEndDate shouldBe LocalDate.of(2027, 1, 25)
+            }
+
+            it("출석이 처리된 단일 세션은 반복으로 바꿀 수 없다") {
+                val session = sessionAt(1L, at(1, 4))
+                every { sessionRepository.findByIdWithLock(1L) } returns session
+                every { attendanceRepository.findAllBySessionInWithLock(listOf(session)) } returns
+                    listOf(AttendanceTestFixture.createAttendance(session, member).apply { attend() })
+
+                shouldThrow<RecurrenceChangeNotAllowedException> {
+                    useCase.update(
+                        clubId,
+                        1L,
+                        request(
+                            recurrenceType = SessionRecurrenceOption.WEEKLY,
+                            recurrenceEndDate = LocalDate.of(2027, 1, 25),
+                        ),
+                        userId,
+                    )
+                }
+                session.sessionGroup shouldBe null
+                verify(exactly = 0) { sessionGroupRepository.save(any()) }
+            }
+
+            it("이전 회차가 없고 출석이 모두 PENDING이면 반복 유형을 바꿀 수 있다") {
+                val (group, s1, s2) = processedGroup()
+                every { sessionRepository.findByIdWithLock(1L) } returns s1
+                every { attendanceRepository.findAllBySessionInWithLock(listOf(s1, s2)) } returns
+                    listOf(AttendanceTestFixture.createAttendance(s1, member))
+
+                useCase.update(
+                    clubId,
+                    1L,
+                    request(recurrenceType = SessionRecurrenceOption.DAILY),
+                    userId,
+                    UpdateScope.THIS_AND_FUTURE,
+                )
+
+                group.recurrenceType shouldBe RecurrenceType.DAILY
+            }
+        }
+
         describe("반복 설정 변경") {
             it("반복 세션의 반복 설정을 THIS_ONLY로 바꾸려 하면 거부한다") {
                 val group = weeklyGroup(LocalDate.of(2027, 1, 11))
@@ -732,7 +832,27 @@ class UpdateSessionUseCaseTest :
                 verify(exactly = 1) { sessionGroupRepository.delete(group) }
             }
 
-            it("반복 유형 변경: 기존 그룹의 유형·종료일을 갱신하고, 이전 회차는 유지한 채 이후 회차를 새 규칙으로 다시 만든다") {
+            it("이전 회차가 있으면 출석이 모두 PENDING이어도 반복 유형 변경을 거부한다") {
+                val group = weeklyGroup(LocalDate.of(2027, 1, 11))
+                val prev = sessionAt(10L, at(12, 28, year = 2026), group)
+                val s1 = sessionAt(1L, at(1, 4), group)
+                every { sessionRepository.findByIdWithLock(1L) } returns s1
+                every { sessionRepository.findAllBySessionGroupWithLock(group) } returns listOf(prev, s1)
+
+                shouldThrow<RecurrenceTypeChangeNotAllowedException> {
+                    useCase.update(
+                        clubId,
+                        1L,
+                        request(recurrenceType = SessionRecurrenceOption.DAILY),
+                        userId,
+                        UpdateScope.THIS_AND_FUTURE,
+                    )
+                }
+                group.recurrenceType shouldBe RecurrenceType.WEEKLY
+                verify(exactly = 0) { sessionRepository.deleteAll(any<Iterable<Session>>()) }
+            }
+
+            it("이전 회차가 있어도 종료일 변경은 기존 그룹을 갱신하고 이후 회차를 다시 만든다") {
                 val group = weeklyGroup(LocalDate.of(2027, 1, 11))
                 val prev = sessionAt(10L, at(12, 28, year = 2026), group)
                 val s1 = sessionAt(1L, at(1, 4), group)
@@ -744,8 +864,7 @@ class UpdateSessionUseCaseTest :
                     clubId,
                     1L,
                     request(
-                        recurrenceType = SessionRecurrenceOption.DAILY,
-                        recurrenceEndDate = LocalDate.of(2027, 1, 6),
+                        recurrenceEndDate = LocalDate.of(2027, 1, 25),
                     ),
                     userId,
                     UpdateScope.THIS_AND_FUTURE,
@@ -753,11 +872,11 @@ class UpdateSessionUseCaseTest :
 
                 s1.sessionGroup shouldBe group
                 prev.sessionGroup shouldBe group
-                group.recurrenceType shouldBe RecurrenceType.DAILY
-                group.recurrenceEndDate shouldBe LocalDate.of(2027, 1, 6)
+                group.recurrenceType shouldBe RecurrenceType.WEEKLY
+                group.recurrenceEndDate shouldBe LocalDate.of(2027, 1, 25)
                 verify(exactly = 0) { sessionGroupRepository.save(any()) }
                 verify(exactly = 1) { sessionRepository.deleteAll(listOf(s2)) }
-                savedSessions.map { it.start } shouldContainExactly listOf(at(1, 5), at(1, 6))
+                savedSessions.map { it.start } shouldContainExactly listOf(at(1, 11), at(1, 18), at(1, 25))
                 savedSessions.all { it.sessionGroup == group } shouldBe true
             }
 

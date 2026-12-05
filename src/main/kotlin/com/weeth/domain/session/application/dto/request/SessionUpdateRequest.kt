@@ -26,7 +26,9 @@ data class SessionUpdateRequest(
     @field:Positive
     val cardinal: Int? = null,
     @field:Schema(
-        description = "반복 설정 (null=변경 안 함, NONE=반복 해제). 변경 시 반복 정기모임은 scope=THIS_AND_FUTURE만 허용되며 이 세션 이후 회차를 다시 만듭니다",
+        description =
+            "반복 설정 (null=변경 안 함, NONE=반복 해제). 변경 시 반복 정기모임은 scope=THIS_AND_FUTURE만 허용되며 이 세션 이후 회차를 다시 만듭니다. " +
+                "출석이 처리된 정기모임은 반복 해제·유형 변경·단일→반복 전환 불가(종료일 변경은 가능). 이전 회차가 있으면 유형 변경 불가",
         example = "WEEKLY",
         nullable = true,
     )
