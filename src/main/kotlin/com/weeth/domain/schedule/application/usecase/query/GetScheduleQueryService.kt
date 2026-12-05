@@ -21,6 +21,7 @@ import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.domain.entity.Session
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.domain.repository.SessionReader
+import com.weeth.domain.session.domain.vo.SessionChangeability
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -166,7 +167,11 @@ class GetScheduleQueryService(
             Type.SESSION -> {
                 val session = sessionReader.getById(id)
                 if (session.club.id != clubId) throw SessionNotFoundException()
-                scheduleMapper.toAdminDetailResponse(session, findAttendees(session, LocalDateTime.now()))
+                scheduleMapper.toAdminDetailResponse(
+                    session,
+                    findAttendees(session, LocalDateTime.now()),
+                    findChangeability(session),
+                )
             }
         }
     }
@@ -176,6 +181,21 @@ class GetScheduleQueryService(
         session: Session,
         now: LocalDateTime,
     ): List<Attendance> = attendanceReader.findAllBySession(session).filter { it.isShownAsAttendee(now) }
+
+    private fun findChangeability(session: Session): SessionChangeability {
+        val groupSessions =
+            session.sessionGroup?.let { sessionReader.findAllBySessionGroupIdInOrderByStartDesc(listOf(it.id)) }
+                ?: listOf(session)
+        return SessionChangeability.of(
+            session = session,
+            groupSessions = groupSessions,
+            hasProcessedAttendance =
+                attendanceReader.existsBySessionInAndStatusNot(
+                    groupSessions,
+                    AttendanceStatus.PENDING,
+                ),
+        )
+    }
 
     // 어드민 일정 화면의 정기모임 목록이 반복 그룹 단위로 묶여 보이므로 개수도 같은 단위로 센다
     private fun countSessionGroups(sessions: List<Session>): Int =

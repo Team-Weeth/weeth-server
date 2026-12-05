@@ -15,6 +15,8 @@ import com.weeth.domain.club.domain.repository.ClubMemberRepository
 import com.weeth.domain.club.domain.repository.ClubRepository
 import com.weeth.domain.club.fixture.ClubTestFixture
 import com.weeth.domain.file.domain.port.FileAccessUrlPort
+import com.weeth.domain.schedule.application.usecase.query.GetScheduleQueryService
+import com.weeth.domain.schedule.domain.enums.Type
 import com.weeth.domain.session.application.dto.request.SessionCreateRequest
 import com.weeth.domain.session.application.dto.request.SessionRecurrenceOption
 import com.weeth.domain.session.application.dto.request.SessionUpdateRequest
@@ -47,6 +49,7 @@ import java.time.LocalDateTime
 class UpdateSessionRecurrenceIntegrationTest(
     private val createSessionUseCase: CreateSessionUseCase,
     private val updateSessionUseCase: UpdateSessionUseCase,
+    private val getScheduleQueryService: GetScheduleQueryService,
     private val sessionRepository: SessionRepository,
     private val sessionGroupRepository: SessionGroupRepository,
     private val attendanceRepository: AttendanceRepository,
@@ -158,6 +161,28 @@ class UpdateSessionRecurrenceIntegrationTest(
                 sessions[1].sessionGroup.shouldBeNull()
                 sessionGroupRepository.findById(groupId).orElseThrow().recurrenceEndDate shouldBe
                     LocalDate.of(2027, 1, 4)
+            }
+
+            it("어드민 상세의 변경 가능 여부: 출석 처리 전에는 첫 회차만 반복 유형을 바꿀 수 있다") {
+                val ctx = createContext("CHG")
+                ctx.createWeekly(endDate = LocalDate.of(2027, 1, 18))
+                val (first, second) = ctx.sessions()
+
+                val firstDetail =
+                    getScheduleQueryService.findDetailByAdmin(
+                        ctx.club.id,
+                        ctx.admin.id,
+                        first.id,
+                        Type.SESSION,
+                    )
+                val secondDetail =
+                    getScheduleQueryService.findDetailByAdmin(ctx.club.id, ctx.admin.id, second.id, Type.SESSION)
+
+                firstDetail.cardinalChangeable shouldBe true
+                firstDetail.recurrenceChangeable shouldBe true
+                firstDetail.recurrenceTypeChangeable shouldBe true
+                secondDetail.recurrenceChangeable shouldBe true
+                secondDetail.recurrenceTypeChangeable shouldBe false
             }
 
             it("반복 유형 변경과 기수 변경을 함께 해도 출석(session, member) 유니크 제약을 위반하지 않는다") {

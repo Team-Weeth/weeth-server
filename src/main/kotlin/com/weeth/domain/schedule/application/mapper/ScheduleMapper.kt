@@ -10,6 +10,7 @@ import com.weeth.domain.schedule.application.dto.response.ScheduleResponse
 import com.weeth.domain.schedule.domain.entity.Event
 import com.weeth.domain.schedule.domain.enums.Type
 import com.weeth.domain.session.domain.entity.Session
+import com.weeth.domain.session.domain.vo.SessionChangeability
 import org.springframework.stereotype.Component
 import java.time.LocalDateTime
 
@@ -93,6 +94,7 @@ class ScheduleMapper(
     fun toAdminDetailResponse(
         session: Session,
         attendances: List<Attendance>,
+        changeability: SessionChangeability,
     ): AdminScheduleDetailResponse =
         AdminScheduleDetailResponse(
             id = session.id,
@@ -110,6 +112,9 @@ class ScheduleMapper(
             sessionGroupId = session.sessionGroup?.id,
             recurrenceType = session.sessionGroup?.recurrenceType,
             recurrenceEndDate = session.sessionGroup?.recurrenceEndDate,
+            cardinalChangeable = changeability.cardinalChangeable,
+            recurrenceChangeable = changeability.recurrenceChangeable,
+            recurrenceTypeChangeable = changeability.recurrenceTypeChangeable,
         )
 
     private fun toAttendeeResponse(attendance: Attendance): AttendeeResponse =

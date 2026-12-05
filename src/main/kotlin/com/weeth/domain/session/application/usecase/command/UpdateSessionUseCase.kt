@@ -31,6 +31,7 @@ import com.weeth.domain.session.domain.enums.UpdateScope
 import com.weeth.domain.session.domain.repository.SessionGroupRepository
 import com.weeth.domain.session.domain.repository.SessionRepository
 import com.weeth.domain.session.domain.service.RecurringSessionPolicy
+import com.weeth.domain.session.domain.vo.SessionChangeability
 import com.weeth.domain.user.domain.entity.User
 import com.weeth.domain.user.domain.repository.UserReader
 import org.springframework.stereotype.Service
@@ -121,14 +122,21 @@ class UpdateSessionUseCase(
     ) {
         val group = session.sessionGroup
         if (group != null && target.type != null && target.type == group.recurrenceType) return
-        val targets = group?.let { sessionRepository.findAllBySessionGroupWithLock(it) } ?: listOf(session)
-        // 유형을 바꿔도 그룹을 분리하지 않으므로, 이전 회차가 있으면 그 회차까지 새 유형 소속으로 보이게 된다
-        if (target.type != null && targets.any { it.id != session.id && it.start.isBefore(session.start) }) {
-            throw RecurrenceTypeChangeNotAllowedException()
-        }
-        if (attendanceRepository.findAllBySessionInWithLock(targets).any { !it.isPending() }) {
-            throw RecurrenceChangeNotAllowedException()
-        }
+        val (_, changeability) = lockChangeTargets(session)
+        // 유형 변경은 이전 회차 조건(20315)을 출석 처리 조건(20314)보다 먼저 알린다
+        if (target.type != null && changeability.hasPreviousSession) throw RecurrenceTypeChangeNotAllowedException()
+        if (!changeability.recurrenceChangeable) throw RecurrenceChangeNotAllowedException()
+    }
+
+    /**
+     * 변경 대상 회차(반복이면 그룹 전체, 단일이면 이 세션)와 그 출석을 잠그고 변경 가능 여부를 판정한다.
+     * 출석 행까지 잠가 판정 직후 체크인으로 출석이 처리되는 경쟁을 막는다.
+     */
+    private fun lockChangeTargets(session: Session): Pair<List<Session>, SessionChangeability> {
+        val targets =
+            session.sessionGroup?.let { sessionRepository.findAllBySessionGroupWithLock(it) } ?: listOf(session)
+        val hasProcessed = attendanceRepository.findAllBySessionInWithLock(targets).any { !it.isPending() }
+        return targets to SessionChangeability.of(session, targets, hasProcessed)
     }
 
     /**
@@ -168,11 +176,8 @@ class UpdateSessionUseCase(
         newCardinal: Int,
     ): List<Session> {
         cardinalReader.findByClubIdAndCardinalNumber(clubId, newCardinal) ?: throw CardinalNotFoundException()
-        val targets =
-            session.sessionGroup?.let { sessionRepository.findAllBySessionGroupWithLock(it) } ?: listOf(session)
-        if (attendanceRepository.findAllBySessionInWithLock(targets).any { !it.isPending() }) {
-            throw CardinalChangeNotAllowedException()
-        }
+        val (targets, changeability) = lockChangeTargets(session)
+        if (!changeability.cardinalChangeable) throw CardinalChangeNotAllowedException()
         return targets
     }
 
