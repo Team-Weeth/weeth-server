@@ -183,6 +183,13 @@ interface AttendanceRepository :
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
+    @Query("SELECT a FROM Attendance a WHERE a.session IN :sessions ORDER BY a.id ASC")
+    fun findAllBySessionInWithLock(
+        @Param("sessions") sessions: List<Session>,
+    ): List<Attendance>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
     @Query(
         "SELECT a FROM Attendance a JOIN FETCH a.clubMember cm JOIN FETCH cm.user WHERE a.session IN :sessions AND cm.memberStatus = :memberStatus AND a.status = :attendanceStatus ORDER BY a.id ASC",
     )

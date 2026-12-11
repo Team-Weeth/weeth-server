@@ -1,5 +1,6 @@
 package com.weeth.domain.schedule.application.usecase.query
 
+import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.domain.repository.AttendanceReader
 import com.weeth.domain.attendance.fixture.AttendanceTestFixture
 import com.weeth.domain.club.application.exception.NotClubAdminException
@@ -22,6 +23,7 @@ import com.weeth.domain.session.application.exception.EndBeforeStartException
 import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.domain.repository.SessionReader
+import com.weeth.domain.session.domain.vo.SessionChangeability
 import com.weeth.domain.session.fixture.SessionTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -29,6 +31,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.springframework.data.repository.findByIdOrNull
 import java.time.LocalDateTime
@@ -61,6 +64,7 @@ class GetScheduleQueryServiceTest :
 
         beforeTest {
             clearMocks(eventRepository, sessionReader, attendanceReader, scheduleMapper)
+            every { attendanceReader.existsBySessionInAndStatusNot(any(), any()) } returns false
         }
 
         describe("findMonthly") {
@@ -344,10 +348,10 @@ class GetScheduleQueryServiceTest :
 
                 every { sessionReader.getById(1L) } returns session
                 every { attendanceReader.findAllBySession(session) } returns listOf(attended, absent, pending)
-                every { scheduleMapper.toAdminDetailResponse(session, listOf(attended)) } returns mockResponse
+                every { scheduleMapper.toAdminDetailResponse(session, listOf(attended), any()) } returns mockResponse
 
                 queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION) shouldBe mockResponse
-                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, listOf(attended)) }
+                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, listOf(attended), any()) }
             }
 
             it("출석 체크 전(시작 10분 전 이전) 세션이면 참석 예정자(PENDING)만 매퍼에 전달하고 결석은 제외한다") {
@@ -367,10 +371,71 @@ class GetScheduleQueryServiceTest :
 
                 every { sessionReader.getById(1L) } returns session
                 every { attendanceReader.findAllBySession(session) } returns listOf(pending, absent)
-                every { scheduleMapper.toAdminDetailResponse(session, listOf(pending)) } returns mockResponse
+                every { scheduleMapper.toAdminDetailResponse(session, listOf(pending), any()) } returns mockResponse
 
                 queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION) shouldBe mockResponse
-                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, listOf(pending)) }
+                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, listOf(pending), any()) }
+            }
+
+            it("단일 SESSION이면 그룹 조회 없이 이 세션만으로 처리된 출석을 확인한다") {
+                val session = SessionTestFixture.createSession(id = 1L, club = club)
+                val changeability = slot<SessionChangeability>()
+
+                every { sessionReader.getById(1L) } returns session
+                every { attendanceReader.findAllBySession(session) } returns emptyList()
+                every {
+                    attendanceReader.existsBySessionInAndStatusNot(listOf(session), AttendanceStatus.PENDING)
+                } returns true
+                every { scheduleMapper.toAdminDetailResponse(session, emptyList(), capture(changeability)) } returns
+                    mockk()
+
+                queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION)
+
+                verify(exactly = 0) { sessionReader.findAllBySessionGroupIdInOrderByStartDesc(any()) }
+                verify(exactly = 1) {
+                    attendanceReader.existsBySessionInAndStatusNot(listOf(session), AttendanceStatus.PENDING)
+                }
+                changeability.captured.cardinalChangeable shouldBe false
+                changeability.captured.recurrenceChangeable shouldBe false
+                changeability.captured.hasPreviousSession shouldBe false
+            }
+
+            it("반복 SESSION이면 그룹 전체 회차의 처리된 출석과 이전 회차로 변경 가능 여부를 판정한다") {
+                val group = SessionTestFixture.createSessionGroup(id = 7L)
+                val previous =
+                    SessionTestFixture.createSession(
+                        id = 1L,
+                        club = club,
+                        sessionGroup = group,
+                        start = LocalDateTime.of(2026, 12, 1, 10, 0),
+                        end = LocalDateTime.of(2026, 12, 1, 12, 0),
+                    )
+                val session =
+                    SessionTestFixture.createSession(
+                        id = 2L,
+                        club = club,
+                        sessionGroup = group,
+                        start = LocalDateTime.of(2026, 12, 8, 10, 0),
+                        end = LocalDateTime.of(2026, 12, 8, 12, 0),
+                    )
+                val changeability = slot<SessionChangeability>()
+
+                every { sessionReader.getById(2L) } returns session
+                every { sessionReader.findAllBySessionGroupIdInOrderByStartDesc(listOf(7L)) } returns
+                    listOf(session, previous)
+                every {
+                    attendanceReader.existsBySessionInAndStatusNot(listOf(session, previous), AttendanceStatus.PENDING)
+                } returns true
+                every { attendanceReader.findAllBySession(session) } returns emptyList()
+                every { scheduleMapper.toAdminDetailResponse(session, emptyList(), capture(changeability)) } returns
+                    mockk()
+
+                queryService.findDetailByAdmin(clubId, userId, 2L, Type.SESSION)
+
+                changeability.captured.cardinalChangeable shouldBe false
+                changeability.captured.recurrenceChangeable shouldBe false
+                changeability.captured.hasPreviousSession shouldBe true
+                changeability.captured.recurrenceTypeChangeable shouldBe false
             }
 
             it("정기모임이 다른 클럽 소속이면 SessionNotFoundException을 던진다") {

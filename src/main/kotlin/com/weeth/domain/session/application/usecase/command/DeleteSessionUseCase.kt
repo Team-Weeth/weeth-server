@@ -1,7 +1,5 @@
 package com.weeth.domain.session.application.usecase.command
 
-import com.weeth.domain.attendance.domain.entity.Attendance
-import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.domain.repository.AttendanceRepository
 import com.weeth.domain.club.domain.enums.MemberStatus
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
@@ -73,7 +71,7 @@ class DeleteSessionUseCase(
                         MemberStatus.ACTIVE,
                     )
 
-                rollbackAttendances(attendances)
+                attendances.forEach { it.rollbackMemberCount() }
                 attendanceRepository.deleteAllBySessionIn(futureSessions)
                 sessionRepository.deleteAll(futureSessions)
 
@@ -83,13 +81,10 @@ class DeleteSessionUseCase(
         }
     }
 
-    // 출석 체크와 같은 시간 기준으로 판단하며, 출석 기록 유실을 막기 위해 force로도 우회할 수 없다.
-    // 이미 마감(CLOSED)된 세션은 더 이상 출석이 기록되지 않으므로 체크인 허용 시간 안이어도 삭제를 허용한다
+    // 출석 체크와 같은 시간 기준으로 판단하며, 출석 기록 유실을 막기 위해 force로도 우회할 수 없다
     private fun validateNoInProgressSessions(sessions: List<Session>) {
         val now = LocalDateTime.now()
-        if (sessions.any { it.status == SessionStatus.OPEN && it.isCheckInAllowed(now) }) {
-            throw InProgressSessionDeleteException()
-        }
+        if (sessions.any { it.isAttendanceInProgress(now) }) throw InProgressSessionDeleteException()
     }
 
     private fun validateNoClosedSessions(
@@ -136,7 +131,7 @@ class DeleteSessionUseCase(
                 MemberStatus.ACTIVE,
             )
 
-        rollbackAttendances(attendances)
+        attendances.forEach { it.rollbackMemberCount() }
         attendanceRepository.deleteAllBySessionIn(sessions)
         sessionRepository.deleteAll(sessions)
         sessionGroupRepository.delete(group)
@@ -145,20 +140,10 @@ class DeleteSessionUseCase(
     private fun deleteSingleSession(session: Session) {
         val attendances =
             attendanceRepository.findAllBySessionAndClubMemberMemberStatusWithLock(session, MemberStatus.ACTIVE)
-        rollbackAttendances(attendances)
+        attendances.forEach { it.rollbackMemberCount() }
 
         attendanceRepository.deleteAllBySession(session)
         sessionRepository.delete(session)
-    }
-
-    private fun rollbackAttendances(attendances: List<Attendance>) {
-        attendances.forEach { a ->
-            when (a.status) {
-                AttendanceStatus.ATTEND -> a.clubMember.removeAttend()
-                AttendanceStatus.ABSENT -> a.clubMember.removeAbsent()
-                else -> Unit
-            }
-        }
     }
 
     private fun deleteGroupIfEmpty(group: SessionGroup) {
