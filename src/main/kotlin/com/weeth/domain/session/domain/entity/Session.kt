@@ -119,13 +119,15 @@ class Session(
 
     fun isInProgress(now: LocalDateTime): Boolean = !now.isBefore(start) && !now.isAfter(end)
 
-    fun isCheckInAllowed(now: LocalDateTime): Boolean {
-        val from = start.minusMinutes(10)
-        val to = end.plusMinutes(10)
-        return !now.isBefore(from) && !now.isAfter(to)
-    }
+    fun isBeforeCheckIn(now: LocalDateTime): Boolean = now.isBefore(checkInOpensAt())
+
+    fun isCheckInAllowed(now: LocalDateTime): Boolean =
+        !now.isBefore(checkInOpensAt()) && !now.isAfter(end.plusMinutes(CHECK_IN_GRACE_MINUTES))
+
+    private fun checkInOpensAt(): LocalDateTime = start.minusMinutes(CHECK_IN_GRACE_MINUTES)
 
     companion object {
+        private const val CHECK_IN_GRACE_MINUTES = 10L
         private val secureRandom = SecureRandom().asKotlinRandom()
 
         fun create(

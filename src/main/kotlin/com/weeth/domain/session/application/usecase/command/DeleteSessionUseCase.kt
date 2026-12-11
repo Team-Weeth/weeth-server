@@ -6,6 +6,7 @@ import com.weeth.domain.attendance.domain.repository.AttendanceRepository
 import com.weeth.domain.club.domain.enums.MemberStatus
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.session.application.exception.ClosedSessionIncludedException
+import com.weeth.domain.session.application.exception.InProgressSessionDeleteException
 import com.weeth.domain.session.application.exception.SessionErrorCode
 import com.weeth.domain.session.application.exception.SessionGroupNotFoundException
 import com.weeth.domain.session.application.exception.SessionNotFoundException
@@ -17,6 +18,7 @@ import com.weeth.domain.session.domain.repository.SessionGroupRepository
 import com.weeth.domain.session.domain.repository.SessionRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDateTime
 
 @Service
 class DeleteSessionUseCase(
@@ -37,6 +39,7 @@ class DeleteSessionUseCase(
 
         val session = sessionRepository.findByIdWithLock(sessionId) ?: throw SessionNotFoundException()
         if (session.club.id != clubId) throw SessionNotFoundException()
+        validateNoInProgressSessions(listOf(session))
 
         // 단일 세션인 경우
         if (!session.isRecurring) {
@@ -61,6 +64,7 @@ class DeleteSessionUseCase(
                         session.start,
                     )
 
+                validateNoInProgressSessions(futureSessions)
                 validateNoClosedSessions(futureSessions, force)
 
                 val attendances =
@@ -76,6 +80,15 @@ class DeleteSessionUseCase(
                 val lockedGroup = sessionGroupRepository.findByIdWithLock(group.id) ?: return
                 deleteGroupIfEmpty(lockedGroup)
             }
+        }
+    }
+
+    // 출석 체크와 같은 시간 기준으로 판단하며, 출석 기록 유실을 막기 위해 force로도 우회할 수 없다.
+    // 이미 마감(CLOSED)된 세션은 더 이상 출석이 기록되지 않으므로 체크인 허용 시간 안이어도 삭제를 허용한다
+    private fun validateNoInProgressSessions(sessions: List<Session>) {
+        val now = LocalDateTime.now()
+        if (sessions.any { it.status == SessionStatus.OPEN && it.isCheckInAllowed(now) }) {
+            throw InProgressSessionDeleteException()
         }
     }
 
@@ -114,6 +127,7 @@ class DeleteSessionUseCase(
 
         if (sessions.first().club.id != clubId) throw SessionGroupNotFoundException()
 
+        validateNoInProgressSessions(sessions)
         validateNoClosedSessions(sessions, force)
 
         val attendances =
