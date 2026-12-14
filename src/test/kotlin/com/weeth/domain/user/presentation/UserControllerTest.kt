@@ -4,8 +4,8 @@ import com.weeth.domain.user.application.dto.request.AssignClubProfileRequest
 import com.weeth.domain.user.application.dto.request.ClubProfileAssignmentRequest
 import com.weeth.domain.user.application.dto.request.CreateMultiProfileRequest
 import com.weeth.domain.user.application.dto.request.UpdateMultiProfileRequest
+import com.weeth.domain.user.application.dto.response.MyProfilesResponse
 import com.weeth.domain.user.application.dto.response.UserProfileResponse
-import com.weeth.domain.user.application.dto.response.UserProfilesResponse
 import com.weeth.domain.user.application.usecase.command.AgreeTermsUseCase
 import com.weeth.domain.user.application.usecase.command.AuthUserUseCase
 import com.weeth.domain.user.application.usecase.command.CreateInquiryUseCase
@@ -121,7 +121,7 @@ class UserControllerTest :
         describe("getUserProfiles") {
             it("로그인 사용자의 멀티프로필 목록을 조회한다") {
                 val profilesResponse =
-                    UserProfilesResponse(
+                    MyProfilesResponse(
                         profiles = listOf(UserProfileResponse(profileId = 10L, name = "길동")),
                     )
                 io.mockk.every { getUserProfileQueryService.findAll(1L) } returns profilesResponse

@@ -52,6 +52,8 @@ class GetSessionQueryService(
         start: LocalDateTime? = null,
         end: LocalDateTime? = null,
     ): SessionInfosResponse {
+        // 주 경계를 넘기는 요청에서도 조회 범위와 필터가 같은 주를 가리키도록 기준 날짜를 한 번만 읽는다
+        val today = LocalDate.now()
         clubPermissionPolicy.requireAdmin(clubId, userId)
         if ((start == null) != (end == null)) throw SessionPeriodIncompleteException()
         if (start != null && end != null && start.isAfter(end)) throw EndBeforeStartException()
@@ -67,11 +69,18 @@ class GetSessionQueryService(
                 } else {
                     sessionRepository.findAllByClubIdAndCardinalOrderByStartDesc(clubId, cardinal)
                 }
-            return sessionMapper.toInfos(findThisWeek(sessions), buildGroupResponses(sessions))
+            return sessionMapper.toInfos(findThisWeek(sessions, today), buildGroupResponses(sessions))
         }
 
         val sessions = expandToWholeGroups(findInPeriod(clubId, cardinal, start, end))
-        val thisWeek = findThisWeek(findInPeriod(clubId, cardinal, startOfThisWeek(), endOfThisWeek()))
+        val weekSessions =
+            findInPeriod(
+                clubId,
+                cardinal,
+                startOfWeek(today).atStartOfDay(),
+                endOfWeek(today).atTime(LocalTime.MAX),
+            )
+        val thisWeek = findThisWeek(weekSessions, today)
         return sessionMapper.toInfos(thisWeek, buildGroupResponses(sessions))
     }
 
@@ -95,11 +104,9 @@ class GetSessionQueryService(
         return sessions.filter { !it.isRecurring } + groupSessions
     }
 
-    private fun startOfThisWeek(): LocalDateTime =
-        LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay()
+    private fun startOfWeek(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
-    private fun endOfThisWeek(): LocalDateTime =
-        LocalDate.now().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).atTime(LocalTime.MAX)
+    private fun endOfWeek(date: LocalDate): LocalDate = date.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
 
     private fun buildGroupResponses(sessions: List<Session>): List<SessionGroupResponse> {
         // 반복 세션은 그룹별로 묶고, 비반복 세션은 개별로 처리
@@ -121,10 +128,12 @@ class GetSessionQueryService(
         return (groupResponses + singleResponses).sortedByDescending { it.startDate }
     }
 
-    private fun findThisWeek(sessions: List<Session>): List<Session> {
-        val today = LocalDate.now()
-        val startOfWeek = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val endOfWeek = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+    private fun findThisWeek(
+        sessions: List<Session>,
+        today: LocalDate,
+    ): List<Session> {
+        val startOfWeek = startOfWeek(today)
+        val endOfWeek = endOfWeek(today)
 
         return sessions.filter { s ->
             val d = s.start.toLocalDate()

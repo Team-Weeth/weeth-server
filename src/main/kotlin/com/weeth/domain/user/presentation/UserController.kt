@@ -7,10 +7,10 @@ import com.weeth.domain.user.application.dto.request.CreateMultiProfileRequest
 import com.weeth.domain.user.application.dto.request.SocialLoginRequest
 import com.weeth.domain.user.application.dto.request.UpdateMultiProfileRequest
 import com.weeth.domain.user.application.dto.request.UpdateUserProfileRequest
+import com.weeth.domain.user.application.dto.response.MyProfilesResponse
 import com.weeth.domain.user.application.dto.response.SocialLoginResponse
 import com.weeth.domain.user.application.dto.response.UserProfileAssignableClubsResponse
 import com.weeth.domain.user.application.dto.response.UserProfileResponse
-import com.weeth.domain.user.application.dto.response.UserProfilesResponse
 import com.weeth.domain.user.application.exception.UserErrorCode
 import com.weeth.domain.user.application.usecase.command.AgreeTermsUseCase
 import com.weeth.domain.user.application.usecase.command.AuthUserUseCase
@@ -157,7 +157,7 @@ class UserController(
     @Operation(summary = "멀티프로필 목록 조회")
     fun getUserProfiles(
         @Parameter(hidden = true) @CurrentUser userId: Long,
-    ): CommonResponse<UserProfilesResponse> {
+    ): CommonResponse<MyProfilesResponse> {
         val response = getUserProfileQueryService.findAll(userId)
         return CommonResponse.success(UserResponseCode.USER_PROFILE_FIND_ALL_SUCCESS, response)
     }
