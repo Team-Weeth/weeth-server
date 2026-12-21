@@ -31,6 +31,7 @@ class CommentMapperTest :
                 every { activeUser.name } returns "활동중"
 
                 val activeMember = mockk<ClubMember>()
+                every { activeMember.id } returns 50L
                 every { activeMember.memberRole } returns MemberRole.USER
                 every { activeMember.memberStatus } returns MemberStatus.ACTIVE
                 every { activeMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/active.png"
@@ -67,6 +68,7 @@ class CommentMapperTest :
                         }
 
                 val activeMember = mockk<ClubMember>()
+                every { activeMember.id } returns 51L
                 every { activeMember.memberRole } returns MemberRole.USER
                 every { activeMember.memberStatus } returns MemberStatus.ACTIVE
                 every { activeMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/legacy.png"
@@ -92,6 +94,7 @@ class CommentMapperTest :
                 every { leftUser.name } returns "노출되면안됨"
 
                 val leftMember = mockk<ClubMember>()
+                every { leftMember.id } returns 52L
                 every { leftMember.memberRole } returns MemberRole.USER
                 every { leftMember.memberStatus } returns MemberStatus.LEFT
                 every { leftMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/leak.png"
