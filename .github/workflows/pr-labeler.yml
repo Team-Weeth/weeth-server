@@ -1,8 +1,8 @@
 name: PR Labeler
 
-# fork PR에도 라벨을 쓰려면 쓰기 토큰이 필요하다. labeler는 PR 코드를 checkout/실행하지 않으므로 pull_request_target이 안전하다
+# public 저장소에서 pull_request_target이 기본 차단되어 pull_request로 전환. 같은 저장소 브랜치 PR은 아래 쓰기 권한을 그대로 받는다
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions:
