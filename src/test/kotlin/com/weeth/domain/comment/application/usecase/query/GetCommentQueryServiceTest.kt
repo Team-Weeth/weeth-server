@@ -40,7 +40,14 @@ class GetCommentQueryServiceTest :
             children: List<CommentResponse> = emptyList(),
         ) = CommentResponse(
             id = id,
-            author = UserInfo(id = 1L, name = "테스트유저", profileImageUrl = null, role = MemberRole.USER),
+            author =
+                UserInfo(
+                    id = 1L,
+                    clubMemberId = 1L,
+                    name = "테스트유저",
+                    profileImageUrl = null,
+                    role = MemberRole.USER,
+                ),
             content = "content",
             time = LocalDateTime.now(),
             fileUrls = emptyList(),

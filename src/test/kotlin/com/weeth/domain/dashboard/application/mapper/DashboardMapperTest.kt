@@ -84,6 +84,7 @@ class DashboardMapperTest :
                 every { leftUser.name } returns "노출되면안됨"
 
                 val leftMember = mockk<ClubMember>()
+                every { leftMember.id } returns 60L
                 every { leftMember.memberRole } returns MemberRole.USER
                 every { leftMember.memberStatus } returns MemberStatus.LEFT
                 every { leftMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/leak.png"
@@ -130,6 +131,7 @@ class DashboardMapperTest :
                     )
 
                 val activeMember = mockk<ClubMember>()
+                every { activeMember.id } returns 61L
                 every { activeMember.memberRole } returns MemberRole.USER
                 every { activeMember.memberStatus } returns MemberStatus.ACTIVE
                 every { activeMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/legacy.png"
