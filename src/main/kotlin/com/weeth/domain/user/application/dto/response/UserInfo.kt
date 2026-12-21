@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.media.Schema
 data class UserInfo(
     @field:Schema(description = "사용자 ID", example = "1")
     val id: Long,
+    @field:Schema(description = "동아리 멤버 ID (멤버 상세 조회 시 사용)", example = "1")
+    val clubMemberId: Long,
     @field:Schema(description = "이름", example = "홍길동")
     val name: String,
     @field:Schema(description = "프로필 이미지 URL")
@@ -28,10 +30,12 @@ data class UserInfo(
          */
         fun ofSelf(
             user: User,
+            clubMemberId: Long,
             role: MemberRole,
             resolvedProfileImageUrl: String?,
         ) = UserInfo(
             id = user.id,
+            clubMemberId = clubMemberId,
             name = user.name,
             profileImageUrl = resolvedProfileImageUrl,
             role = role,
@@ -56,6 +60,7 @@ data class UserInfo(
             val isLeft = clubMember.memberStatus == MemberStatus.LEFT
             return UserInfo(
                 id = clubMember.user.id,
+                clubMemberId = clubMember.id,
                 name = if (isLeft) ANONYMOUS_USER_NAME else profileName,
                 profileImageUrl = if (isLeft) null else resolvedProfileImageUrl,
                 role = clubMember.memberRole,
