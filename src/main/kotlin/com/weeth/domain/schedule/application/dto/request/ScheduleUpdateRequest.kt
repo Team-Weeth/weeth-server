@@ -16,4 +16,6 @@ data class ScheduleUpdateRequest(
     val start: LocalDateTime?,
     @field:Schema(description = "종료 시간 (null=변경 안 함)", example = "2026-03-28T10:00:00")
     val end: LocalDateTime?,
+    @field:Schema(description = "캘린더 ID (null=변경 안 함, 세션 캘린더는 지정할 수 없음)", example = "115", nullable = true)
+    val calendarId: Long? = null,
 )

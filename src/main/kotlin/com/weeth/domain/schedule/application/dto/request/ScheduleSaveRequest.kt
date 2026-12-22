@@ -24,4 +24,6 @@ data class ScheduleSaveRequest(
     @field:Schema(description = "종료 시간", example = "2026-03-25T12:00:00")
     @field:DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     val end: LocalDateTime,
+    @field:Schema(description = "캘린더 ID (생략하면 기본 캘린더, 세션 캘린더는 지정할 수 없음)", example = "115", nullable = true)
+    val calendarId: Long? = null,
 )

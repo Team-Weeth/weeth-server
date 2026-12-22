@@ -26,7 +26,7 @@ class Event(
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     var user: User? = null,
-    calendar: ScheduleCalendar? = null,
+    calendar: ScheduleCalendar,
 ) : BaseEntity() {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -37,10 +37,9 @@ class Event(
     var club: Club = club
         private set
 
-    // V32에서 NOT NULL로 바뀌기 전까지는 배포 중 옛 코드가 만든 일정이 null일 수 있다
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "calendar_id")
-    var calendar: ScheduleCalendar? = calendar
+    @JoinColumn(name = "calendar_id", nullable = false)
+    var calendar: ScheduleCalendar = calendar
         private set
 
     fun update(
@@ -61,6 +60,11 @@ class Event(
         this.user = user
     }
 
+    fun moveTo(calendar: ScheduleCalendar) {
+        require(calendar.acceptsEvent) { "세션 캘린더에는 일반 일정을 넣을 수 없습니다" }
+        this.calendar = calendar
+    }
+
     companion object {
         fun create(
             club: Club,
@@ -71,11 +75,11 @@ class Event(
             start: LocalDateTime,
             end: LocalDateTime,
             user: User?,
-            calendar: ScheduleCalendar?,
+            calendar: ScheduleCalendar,
         ): Event {
             require(title.isNotBlank()) { "제목은 필수입니다" }
             require(!end.isBefore(start)) { "종료 시간은 시작 시간 이후여야 합니다" }
-            require(calendar == null || calendar.acceptsEvent) { "세션 캘린더에는 일반 일정을 넣을 수 없습니다" }
+            require(calendar.acceptsEvent) { "세션 캘린더에는 일반 일정을 넣을 수 없습니다" }
             return Event(
                 club = club,
                 title = title,

@@ -16,6 +16,8 @@ data class ScheduleResponse(
     val end: LocalDateTime,
     @field:Schema(description = "일정 유형", example = "SESSION")
     val type: Type,
+    @field:Schema(description = "일정이 속한 캘린더 ID", example = "115")
+    val calendarId: Long,
     @field:Schema(description = "장소", example = "가천대 체육관")
     val location: String?,
     @field:Schema(description = "기수", example = "7")

@@ -12,6 +12,8 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 object SessionTestFixture {
+    const val SESSION_CALENDAR_ID = 102L
+
     fun createSession(
         id: Long = 0L,
         club: Club = ClubTestFixture.createClub(),
@@ -24,6 +26,7 @@ object SessionTestFixture {
         start: LocalDateTime = LocalDateTime.of(2026, 3, 1, 10, 0),
         end: LocalDateTime = LocalDateTime.of(2026, 3, 1, 12, 0),
         sessionGroup: SessionGroup? = null,
+        calendarId: Long = SESSION_CALENDAR_ID,
     ): Session {
         val session =
             Session(
@@ -37,6 +40,7 @@ object SessionTestFixture {
                 start = start,
                 end = end,
                 sessionGroup = sessionGroup,
+                calendarId = calendarId,
             )
         if (id != 0L) ReflectionTestUtils.setField(session, "id", id)
         return session
@@ -79,6 +83,7 @@ object SessionTestFixture {
             end = date.atTime(12, 0),
             code = code,
             cardinal = cardinal,
+            calendarId = SESSION_CALENDAR_ID,
         )
 
     fun createInProgressSession(
@@ -95,5 +100,6 @@ object SessionTestFixture {
             end = LocalDateTime.now().plusMinutes(5),
             code = code,
             cardinal = cardinal,
+            calendarId = SESSION_CALENDAR_ID,
         )
 }
