@@ -10,6 +10,8 @@ import com.weeth.domain.club.domain.enums.MemberStatus
 import com.weeth.domain.club.domain.repository.ClubMemberCardinalReader
 import com.weeth.domain.club.domain.repository.ClubReader
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
+import com.weeth.domain.schedule.domain.enums.CalendarType
+import com.weeth.domain.schedule.domain.repository.ScheduleCalendarReader
 import com.weeth.domain.session.application.dto.request.SessionCreateRequest
 import com.weeth.domain.session.application.exception.RecurrenceEndDateBeforeStartException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateExceedsMaxException
@@ -35,6 +37,7 @@ class CreateSessionUseCase(
     private val clubMemberCardinalReader: ClubMemberCardinalReader,
     private val clubPermissionPolicy: ClubPermissionPolicy,
     private val recurringSessionPolicy: RecurringSessionPolicy,
+    private val scheduleCalendarReader: ScheduleCalendarReader,
 ) {
     @Transactional
     fun create(
@@ -53,9 +56,12 @@ class CreateSessionUseCase(
                 .findAllByClubIdAndCardinalNumber(clubId, request.cardinal, MemberStatus.ACTIVE)
                 .map { it.clubMember }
 
+        // 세션 캘린더가 없는 동아리(배포 중 옛 코드가 만든 동아리)는 null로 두고 V32에서 채운다
+        val calendarId = scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION)?.id
+
         when (request.recurrenceType) {
-            null -> createSingleSession(club, request, user, members)
-            else -> createRecurringSessions(club, request, user, members)
+            null -> createSingleSession(club, request, user, members, calendarId)
+            else -> createRecurringSessions(club, request, user, members, calendarId)
         }
     }
 
@@ -64,8 +70,9 @@ class CreateSessionUseCase(
         request: SessionCreateRequest,
         user: User,
         members: List<ClubMember>,
+        calendarId: Long?,
     ) {
-        val session = sessionMapper.toEntity(club, request, user)
+        val session = sessionMapper.toEntity(club, request, user, calendarId)
 
         sessionRepository.save(session)
         attendanceRepository.saveAll(members.map { Attendance.create(session, it) })
@@ -79,6 +86,7 @@ class CreateSessionUseCase(
         request: SessionCreateRequest,
         user: User,
         members: List<ClubMember>,
+        calendarId: Long?,
     ) {
         val recurrenceType = checkNotNull(request.recurrenceType)
         val startDate = request.start.toLocalDate()
@@ -101,7 +109,7 @@ class CreateSessionUseCase(
         val group = sessionMapper.toSessionGroup(request, endDate)
         sessionGroupRepository.save(group)
 
-        val sessions = sessionMapper.toEntities(club, request, user, group, schedules)
+        val sessions = sessionMapper.toEntities(club, request, user, group, schedules, calendarId)
         sessionRepository.saveAll(sessions)
 
         val attendances = sessions.flatMap { session -> members.map { Attendance.create(session, it) } }

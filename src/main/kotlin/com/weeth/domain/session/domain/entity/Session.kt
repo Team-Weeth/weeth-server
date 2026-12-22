@@ -42,6 +42,7 @@ class Session(
     status: SessionStatus = SessionStatus.OPEN,
     user: User? = null,
     sessionGroup: SessionGroup? = null,
+    calendarId: Long? = null,
 ) : BaseEntity() {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "club_id", nullable = false)
@@ -87,6 +88,12 @@ class Session(
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_group_id")
     var sessionGroup: SessionGroup? = sessionGroup
+        private set
+
+    // schedule 도메인의 세션 캘린더 id. 다른 도메인 엔티티에 의존하지 않도록 값으로만 저장한다 (DB에는 FK가 있다).
+    // V32에서 NOT NULL로 바뀌기 전까지는 배포 중 옛 코드가 만든 세션이 null일 수 있다
+    @Column(name = "calendar_id")
+    var calendarId: Long? = calendarId
         private set
 
     val isRecurring: Boolean
@@ -139,6 +146,8 @@ class Session(
             start: LocalDateTime,
             end: LocalDateTime,
             user: User?,
+            // 기본값을 두지 않아 세션을 만드는 모든 곳에서 캘린더를 빠뜨리면 컴파일 에러가 나게 한다
+            calendarId: Long?,
             sessionGroup: SessionGroup? = null,
         ): Session {
             require(title.isNotBlank()) { "제목은 필수입니다" }
@@ -154,6 +163,7 @@ class Session(
                 code = generateCode(),
                 user = user,
                 sessionGroup = sessionGroup,
+                calendarId = calendarId,
             )
         }
 
