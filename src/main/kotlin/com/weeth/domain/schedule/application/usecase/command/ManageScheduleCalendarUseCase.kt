@@ -129,6 +129,7 @@ class ManageScheduleCalendarUseCase(
         if (!color.isCustomSelectable) throw CalendarColorNotSelectableException()
     }
 
+    // 동시 저장으로 유니크 제약에 막히면 500 대신 중복 에러(409)로 응답한다
     private fun saveTranslatingDuplicates(save: () -> Unit) {
         try {
             save()
