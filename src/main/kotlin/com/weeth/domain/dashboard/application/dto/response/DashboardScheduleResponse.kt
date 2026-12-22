@@ -15,4 +15,6 @@ data class DashboardScheduleResponse(
     val end: LocalDateTime,
     @field:Schema(description = "일정 유형", example = "EVENT")
     val type: ScheduleType,
+    @field:Schema(description = "일정이 속한 캘린더 ID", example = "115")
+    val calendarId: Long,
 )

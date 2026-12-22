@@ -56,8 +56,11 @@ class CreateSessionUseCase(
                 .findAllByClubIdAndCardinalNumber(clubId, request.cardinal, MemberStatus.ACTIVE)
                 .map { it.clubMember }
 
-        // 세션 캘린더가 없는 동아리(배포 중 옛 코드가 만든 동아리)는 null로 두고 V32에서 채운다
-        val calendarId = scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION)?.id
+        // 모든 동아리는 생성 시(또는 V31·V32에서) 세션 캘린더를 갖는다
+        val calendarId =
+            checkNotNull(scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION)) {
+                "세션 캘린더가 없는 동아리입니다. clubId=$clubId"
+            }.id
 
         when (request.recurrenceType) {
             null -> createSingleSession(club, request, user, members, calendarId)
@@ -70,7 +73,7 @@ class CreateSessionUseCase(
         request: SessionCreateRequest,
         user: User,
         members: List<ClubMember>,
-        calendarId: Long?,
+        calendarId: Long,
     ) {
         val session = sessionMapper.toEntity(club, request, user, calendarId)
 
@@ -86,7 +89,7 @@ class CreateSessionUseCase(
         request: SessionCreateRequest,
         user: User,
         members: List<ClubMember>,
-        calendarId: Long?,
+        calendarId: Long,
     ) {
         val recurrenceType = checkNotNull(request.recurrenceType)
         val startDate = request.start.toLocalDate()

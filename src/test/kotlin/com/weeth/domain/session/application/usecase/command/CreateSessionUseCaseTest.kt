@@ -133,14 +133,11 @@ class CreateSessionUseCaseTest :
                     sessionSlot.captured.calendarId shouldBe 102L
                 }
 
-                it("세션 캘린더가 없는 동아리면 캘린더를 비워 둔다") {
-                    val sessionSlot = slot<Session>()
+                it("세션 캘린더가 없는 동아리면 세션을 만들지 않는다") {
                     every { scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION) } returns null
-                    every { sessionRepository.save(capture(sessionSlot)) } answers { firstArg() }
 
-                    useCase.create(clubId, singleRequest(), userId)
-
-                    sessionSlot.captured.calendarId shouldBe null
+                    shouldThrow<IllegalStateException> { useCase.create(clubId, singleRequest(), userId) }
+                    verify(exactly = 0) { sessionRepository.save(any()) }
                 }
             }
 

@@ -51,6 +51,7 @@ class AttendanceRepositoryTest(
                     code = 1234,
                     cardinal = 1,
                     status = SessionStatus.OPEN,
+                    calendarId = 102L,
                 )
             sessionRepository.save(session)
 
@@ -122,6 +123,7 @@ class AttendanceRepositoryTest(
                             start = session.start,
                             end = session.end,
                             code = 1234,
+                            calendarId = 102L,
                         ),
                     )
                 val absentSession =
@@ -133,6 +135,7 @@ class AttendanceRepositoryTest(
                             start = session.start,
                             end = session.end,
                             code = 1234,
+                            calendarId = 102L,
                         ),
                     )
                 val pendingSession =
@@ -144,6 +147,7 @@ class AttendanceRepositoryTest(
                             start = session.start,
                             end = session.end,
                             code = 1234,
+                            calendarId = 102L,
                         ),
                     )
                 attendanceRepository.save(Attendance.create(oldSession, activeMember1).also { it.attend() })
@@ -161,6 +165,7 @@ class AttendanceRepositoryTest(
                             start = session.start,
                             end = session.end,
                             code = 1234,
+                            calendarId = 102L,
                         ),
                     )
                 attendanceRepository.save(Attendance.create(otherSession, otherMember).also { it.attend() })

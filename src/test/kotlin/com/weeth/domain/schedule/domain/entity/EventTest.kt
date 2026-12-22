@@ -13,7 +13,7 @@ class EventTest :
         val start = LocalDateTime.of(2026, 3, 1, 10, 0)
         val end = LocalDateTime.of(2026, 3, 1, 12, 0)
 
-        fun create(calendar: ScheduleCalendar?) =
+        fun create(calendar: ScheduleCalendar) =
             Event.create(
                 club = club,
                 title = "MT",
