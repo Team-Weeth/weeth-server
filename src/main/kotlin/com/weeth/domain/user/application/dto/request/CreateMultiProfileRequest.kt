@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Size
 data class CreateMultiProfileRequest(
     @field:Schema(description = "프로필 이름", example = "홍길동")
     @field:NotBlank
-    @field:Size(max = 20)
+    @field:Size(max = 30)
     val name: String,
     @field:Schema(description = "프로필 사진")
     @field:Valid
