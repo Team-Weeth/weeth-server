@@ -24,6 +24,9 @@ import com.weeth.domain.file.application.dto.request.FileSaveRequest
 import com.weeth.domain.file.domain.entity.File
 import com.weeth.domain.file.domain.enums.FileOwnerType
 import com.weeth.domain.file.domain.repository.FileRepository
+import com.weeth.domain.schedule.domain.entity.ScheduleCalendar
+import com.weeth.domain.schedule.domain.enums.CalendarType
+import com.weeth.domain.schedule.domain.repository.ScheduleCalendarRepository
 import com.weeth.domain.user.application.exception.UserInActiveException
 import com.weeth.domain.user.domain.repository.UserReader
 import com.weeth.domain.user.fixture.UserTestFixture
@@ -46,6 +49,7 @@ class ManageClubUseCaseTest :
         val cardinalRepository = mockk<CardinalRepository>()
         val clubMemberCardinalRepository = mockk<ClubMemberCardinalRepository>()
         val boardRepository = mockk<BoardRepository>()
+        val scheduleCalendarRepository = mockk<ScheduleCalendarRepository>()
         val userReader = mockk<UserReader>()
         val clubJoinPolicy = mockk<ClubJoinPolicy>()
         val clubPermissionPolicy = mockk<ClubPermissionPolicy>()
@@ -58,6 +62,7 @@ class ManageClubUseCaseTest :
                 cardinalRepository,
                 clubMemberCardinalRepository,
                 boardRepository,
+                scheduleCalendarRepository,
                 userReader,
                 clubJoinPolicy,
                 clubPermissionPolicy,
@@ -75,6 +80,7 @@ class ManageClubUseCaseTest :
                 cardinalRepository,
                 clubMemberCardinalRepository,
                 boardRepository,
+                scheduleCalendarRepository,
                 userReader,
                 clubJoinPolicy,
                 clubPermissionPolicy,
@@ -86,6 +92,7 @@ class ManageClubUseCaseTest :
             every { cardinalRepository.saveAll(any<List<Cardinal>>()) } answers { firstArg() }
             every { clubMemberCardinalRepository.save(any()) } answers { firstArg() }
             every { boardRepository.save(any()) } answers { firstArg() }
+            every { scheduleCalendarRepository.saveAll(any<List<ScheduleCalendar>>()) } answers { firstArg() }
             every { clubJoinPolicy.validateCreateLimit(any()) } just Runs
             every { clubRepository.existsBySchoolNameAndName(any(), any()) } returns false
             every { clubMapper.toCreateResponse(any()) } returns ClubCreateResponse(clubId = "testId", clubName = "테스트")
@@ -189,6 +196,25 @@ class ManageClubUseCaseTest :
                         },
                     )
                 }
+            }
+
+            it("클럽 생성 시 기본 캘린더와 세션 캘린더가 자동 생성된다") {
+                val calendarsSlot = slot<List<ScheduleCalendar>>()
+                every { userReader.getByIdWithLock(10L) } returns user
+                every { scheduleCalendarRepository.saveAll(capture(calendarsSlot)) } answers { firstArg() }
+
+                useCase.create(
+                    10L,
+                    ClubCreateRequest(
+                        name = "테스트",
+                        schoolName = "가천대",
+                        currentCardinal = 1,
+                        contactPhoneNumber = "01000000000",
+                        primaryContact = PrimaryContact.PHONE,
+                    ),
+                )
+
+                calendarsSlot.captured.map { it.type } shouldBe listOf(CalendarType.DEFAULT, CalendarType.SESSION)
             }
 
             context("이미지와 함께 동아리를 개설하는 경우") {
