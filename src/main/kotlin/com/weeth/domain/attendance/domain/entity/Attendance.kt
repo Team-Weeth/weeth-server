@@ -63,6 +63,15 @@ class Attendance(
         status = newStatus
     }
 
+    // 출석 기록을 지우기 전에, 처리된 출석이 멤버 출석·결석 카운트에 남긴 집계를 되돌린다
+    fun rollbackMemberCount() {
+        when (status) {
+            AttendanceStatus.ATTEND -> clubMember.removeAttend()
+            AttendanceStatus.ABSENT -> clubMember.removeAbsent()
+            AttendanceStatus.PENDING -> Unit
+        }
+    }
+
     fun isPending(): Boolean = status == AttendanceStatus.PENDING
 
     /**

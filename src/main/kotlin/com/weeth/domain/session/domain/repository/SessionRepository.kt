@@ -64,7 +64,7 @@ interface SessionRepository :
     @Query(
         "SELECT s FROM Session s JOIN FETCH s.sessionGroup g WHERE g.id IN :groupIds ORDER BY s.start DESC",
     )
-    fun findAllBySessionGroupIdInOrderByStartDesc(
+    override fun findAllBySessionGroupIdInOrderByStartDesc(
         @Param("groupIds") groupIds: Collection<Long>,
     ): List<Session>
 

@@ -14,6 +14,8 @@ interface SessionReader {
 
     fun findAllByCardinal(cardinal: Int): List<Session>
 
+    fun findAllBySessionGroupIdInOrderByStartDesc(groupIds: Collection<Long>): List<Session>
+
     fun findAllByCardinalOrderByStartAsc(cardinal: Int): List<Session>
 
     fun findAllByStatusAndEndBeforeOrderByEndAsc(
