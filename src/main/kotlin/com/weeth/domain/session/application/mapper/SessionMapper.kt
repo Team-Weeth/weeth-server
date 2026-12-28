@@ -118,6 +118,7 @@ class SessionMapper(
         club: Club,
         request: SessionCreateRequest,
         user: User,
+        calendarId: Long?,
     ): Session =
         Session.Companion.create(
             club = club,
@@ -128,6 +129,7 @@ class SessionMapper(
             start = request.start,
             end = request.end,
             user = user,
+            calendarId = calendarId,
         )
 
     fun toSessionGroup(
@@ -149,6 +151,7 @@ class SessionMapper(
         user: User,
         sessionGroup: SessionGroup,
         schedules: List<Pair<LocalDateTime, LocalDateTime>>,
+        calendarId: Long?,
     ): List<Session> =
         schedules.map { (start, end) ->
             Session.Companion.create(
@@ -160,6 +163,7 @@ class SessionMapper(
                 start = start,
                 end = end,
                 user = user,
+                calendarId = calendarId,
                 sessionGroup = sessionGroup,
             )
         }

@@ -4,6 +4,7 @@ import com.weeth.domain.club.domain.entity.Club
 import com.weeth.domain.schedule.application.dto.request.ScheduleSaveRequest
 import com.weeth.domain.schedule.application.dto.response.EventResponse
 import com.weeth.domain.schedule.domain.entity.Event
+import com.weeth.domain.schedule.domain.entity.ScheduleCalendar
 import com.weeth.domain.schedule.domain.enums.Type
 import com.weeth.domain.user.domain.entity.User
 import org.springframework.stereotype.Component
@@ -29,6 +30,7 @@ class EventMapper {
         club: Club,
         request: ScheduleSaveRequest,
         user: User,
+        calendar: ScheduleCalendar?,
     ): Event =
         Event.create(
             club = club,
@@ -39,5 +41,6 @@ class EventMapper {
             start = request.start,
             end = request.end,
             user = user,
+            calendar = calendar,
         )
 }
