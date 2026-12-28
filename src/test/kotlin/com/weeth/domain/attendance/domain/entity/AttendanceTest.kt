@@ -3,11 +3,15 @@ package com.weeth.domain.attendance.domain.entity
 import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.fixture.AttendanceTestFixture.createActiveUser
 import com.weeth.domain.attendance.fixture.AttendanceTestFixture.createAttendance
+import com.weeth.domain.club.domain.entity.ClubMember
 import com.weeth.domain.club.fixture.ClubMemberTestFixture
 import com.weeth.domain.session.fixture.SessionTestFixture
 import com.weeth.domain.session.fixture.SessionTestFixture.createOneDaySession
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -113,6 +117,24 @@ class AttendanceTest :
                 attendanceOf().isShownAsAttendee(after) shouldBe false
                 attendanceOf { attend() }.isShownAsAttendee(after) shouldBe true
                 attendanceOf { absent() }.isShownAsAttendee(after) shouldBe false
+            }
+        }
+
+        describe("rollbackMemberCount") {
+            val target = SessionTestFixture.createSession()
+
+            it("ATTEND면 멤버 출석 수를, ABSENT면 결석 수를 하나 되돌리고, PENDING이면 아무것도 바꾸지 않는다") {
+                val member = mockk<ClubMember>(relaxed = true)
+                every { member.club } returns target.club
+
+                fun attendanceOf(apply: Attendance.() -> Unit = {}) = createAttendance(target, member).apply(apply)
+
+                attendanceOf { attend() }.rollbackMemberCount()
+                attendanceOf { absent() }.rollbackMemberCount()
+                attendanceOf().rollbackMemberCount()
+
+                verify(exactly = 1) { member.removeAttend() }
+                verify(exactly = 1) { member.removeAbsent() }
             }
         }
     })
