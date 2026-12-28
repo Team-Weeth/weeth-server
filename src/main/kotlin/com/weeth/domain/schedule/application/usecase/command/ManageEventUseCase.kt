@@ -6,9 +6,14 @@ import com.weeth.domain.club.domain.repository.ClubReader
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.schedule.application.dto.request.ScheduleSaveRequest
 import com.weeth.domain.schedule.application.dto.request.ScheduleUpdateRequest
+import com.weeth.domain.schedule.application.exception.CalendarNotFoundException
 import com.weeth.domain.schedule.application.exception.EventNotFoundException
+import com.weeth.domain.schedule.application.exception.SessionCalendarNotAssignableException
 import com.weeth.domain.schedule.application.mapper.EventMapper
+import com.weeth.domain.schedule.domain.entity.ScheduleCalendar
+import com.weeth.domain.schedule.domain.enums.CalendarType
 import com.weeth.domain.schedule.domain.repository.EventRepository
+import com.weeth.domain.schedule.domain.repository.ScheduleCalendarRepository
 import com.weeth.domain.user.domain.repository.UserReader
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
@@ -17,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class ManageEventUseCase(
     private val eventRepository: EventRepository,
+    private val scheduleCalendarRepository: ScheduleCalendarRepository,
     private val userReader: UserReader,
     private val cardinalReader: CardinalReader,
     private val eventMapper: EventMapper,
@@ -34,7 +40,8 @@ class ManageEventUseCase(
         val user = userReader.getById(userId)
         cardinalReader.findByClubIdAndCardinalNumber(clubId, request.cardinal)
             ?: throw CardinalNotFoundException()
-        eventRepository.save(eventMapper.toEntity(club, request, user))
+        val calendar = request.calendarId?.let { getAssignableCalendar(clubId, it) } ?: getDefaultCalendar(clubId)
+        eventRepository.save(eventMapper.toEntity(club, request, user, calendar))
     }
 
     @Transactional
@@ -56,6 +63,7 @@ class ManageEventUseCase(
             end = request.end ?: event.end,
             user = user,
         )
+        request.calendarId?.let { event.moveTo(getAssignableCalendar(clubId, it)) }
     }
 
     @Transactional
@@ -69,4 +77,20 @@ class ManageEventUseCase(
         if (event.club.id != clubId) throw EventNotFoundException()
         eventRepository.delete(event)
     }
+
+    private fun getAssignableCalendar(
+        clubId: Long,
+        calendarId: Long,
+    ): ScheduleCalendar {
+        val calendar = scheduleCalendarRepository.findByIdOrNull(calendarId) ?: throw CalendarNotFoundException()
+        if (calendar.club.id != clubId) throw CalendarNotFoundException()
+        if (!calendar.acceptsEvent) throw SessionCalendarNotAssignableException()
+        return calendar
+    }
+
+    // 모든 동아리는 생성 시(또는 V27·V28에서) 기본 캘린더를 갖는다
+    private fun getDefaultCalendar(clubId: Long): ScheduleCalendar =
+        checkNotNull(scheduleCalendarRepository.findByClubIdAndType(clubId, CalendarType.DEFAULT)) {
+            "기본 캘린더가 없는 동아리입니다. clubId=$clubId"
+        }
 }

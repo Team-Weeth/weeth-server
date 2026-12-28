@@ -42,6 +42,7 @@ class Session(
     status: SessionStatus = SessionStatus.OPEN,
     user: User? = null,
     sessionGroup: SessionGroup? = null,
+    calendarId: Long,
 ) : BaseEntity() {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "club_id", nullable = false)
@@ -89,6 +90,11 @@ class Session(
     var sessionGroup: SessionGroup? = sessionGroup
         private set
 
+    // schedule 도메인의 세션 캘린더 id. 다른 도메인 엔티티에 의존하지 않도록 값으로만 저장한다 (DB에는 FK가 있다)
+    @Column(name = "calendar_id", nullable = false)
+    var calendarId: Long = calendarId
+        private set
+
     val isRecurring: Boolean
         get() = sessionGroup != null
 
@@ -119,13 +125,15 @@ class Session(
 
     fun isInProgress(now: LocalDateTime): Boolean = !now.isBefore(start) && !now.isAfter(end)
 
-    fun isCheckInAllowed(now: LocalDateTime): Boolean {
-        val from = start.minusMinutes(10)
-        val to = end.plusMinutes(10)
-        return !now.isBefore(from) && !now.isAfter(to)
-    }
+    fun isBeforeCheckIn(now: LocalDateTime): Boolean = now.isBefore(checkInOpensAt())
+
+    fun isCheckInAllowed(now: LocalDateTime): Boolean =
+        !now.isBefore(checkInOpensAt()) && !now.isAfter(end.plusMinutes(CHECK_IN_GRACE_MINUTES))
+
+    private fun checkInOpensAt(): LocalDateTime = start.minusMinutes(CHECK_IN_GRACE_MINUTES)
 
     companion object {
+        private const val CHECK_IN_GRACE_MINUTES = 10L
         private val secureRandom = SecureRandom().asKotlinRandom()
 
         fun create(
@@ -137,6 +145,8 @@ class Session(
             start: LocalDateTime,
             end: LocalDateTime,
             user: User?,
+            // 기본값을 두지 않아 세션을 만드는 모든 곳에서 캘린더를 빠뜨리면 컴파일 에러가 나게 한다
+            calendarId: Long,
             sessionGroup: SessionGroup? = null,
         ): Session {
             require(title.isNotBlank()) { "제목은 필수입니다" }
@@ -152,6 +162,7 @@ class Session(
                 code = generateCode(),
                 user = user,
                 sessionGroup = sessionGroup,
+                calendarId = calendarId,
             )
         }
 

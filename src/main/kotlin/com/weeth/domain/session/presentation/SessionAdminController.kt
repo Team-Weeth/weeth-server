@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.LocalDateTime
 
 @Tag(name = "SESSION ADMIN", description = "[ADMIN] 정기모임 어드민 API")
 @RestController
@@ -107,10 +109,18 @@ class SessionAdminController(
         @TsidParam
         @TsidPathVariable clubId: Long,
         @RequestParam(required = false) cardinal: Int?,
+        @Parameter(description = "조회 시작 시각 (end와 함께 전달, 생략 시 전체 기간)")
+        @RequestParam(required = false)
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+        start: LocalDateTime?,
+        @Parameter(description = "조회 종료 시각 (start와 함께 전달, 생략 시 전체 기간)")
+        @RequestParam(required = false)
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+        end: LocalDateTime?,
         @Parameter(hidden = true) @CurrentUser userId: Long,
     ): CommonResponse<SessionInfosResponse> =
         CommonResponse.success(
             SessionResponseCode.SESSION_INFOS_FIND_SUCCESS,
-            getSessionQueryService.findSessionInfos(clubId, userId, cardinal),
+            getSessionQueryService.findSessionInfos(clubId, userId, cardinal, start, end),
         )
 }

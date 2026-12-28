@@ -48,7 +48,7 @@ class DashboardMapper(
     fun toMyInfoResponse(clubMember: ClubMember) =
         DashboardMyInfoResponse(
             userInfo = userInfoMapper.toClubMemberAuthorInfo(clubMember),
-            bio = clubMember.bio,
+            bio = clubMember.userProfile?.bio ?: clubMember.bio,
         )
 
     fun toHomeResponse(
@@ -89,6 +89,7 @@ class DashboardMapper(
             start = event.start,
             end = event.end,
             type = ScheduleType.EVENT,
+            calendarId = event.calendar.id,
         )
 
     fun toScheduleResponse(session: Session) =
@@ -98,6 +99,7 @@ class DashboardMapper(
             start = session.start,
             end = session.end,
             type = ScheduleType.SESSION,
+            calendarId = session.calendarId,
         )
 
     fun toPostResponse(

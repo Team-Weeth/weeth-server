@@ -34,11 +34,19 @@ class UserProfileTest :
             }
         }
 
-        "create는 20자를 초과하는 이름을 허용하지 않는다" {
+        "create는 30자 이름을 허용한다" {
+            val user = UserTestFixture.createActiveUser1()
+
+            val profile = UserProfile.create(user = user, name = "가".repeat(30))
+
+            profile.name shouldBe "가".repeat(30)
+        }
+
+        "create는 30자를 초과하는 이름을 허용하지 않는다" {
             val user = UserTestFixture.createActiveUser1()
 
             shouldThrow<IllegalArgumentException> {
-                UserProfile.create(user = user, name = "가".repeat(21))
+                UserProfile.create(user = user, name = "가".repeat(31))
             }
         }
 
