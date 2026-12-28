@@ -37,7 +37,7 @@ class Event(
     var club: Club = club
         private set
 
-    // V32에서 NOT NULL로 바뀌기 전까지는 배포 중 옛 코드가 만든 일정이 null일 수 있다
+    // V28에서 NOT NULL로 바뀌기 전까지는 배포 중 옛 코드가 만든 일정이 null일 수 있다
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "calendar_id")
     var calendar: ScheduleCalendar? = calendar

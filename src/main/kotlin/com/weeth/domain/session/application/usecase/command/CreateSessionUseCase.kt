@@ -56,7 +56,7 @@ class CreateSessionUseCase(
                 .findAllByClubIdAndCardinalNumber(clubId, request.cardinal, MemberStatus.ACTIVE)
                 .map { it.clubMember }
 
-        // 세션 캘린더가 없는 동아리(배포 중 옛 코드가 만든 동아리)는 null로 두고 V32에서 채운다
+        // 세션 캘린더가 없는 동아리(배포 중 옛 코드가 만든 동아리)는 null로 두고 V28에서 채운다
         val calendarId = scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION)?.id
 
         when (request.recurrenceType) {
