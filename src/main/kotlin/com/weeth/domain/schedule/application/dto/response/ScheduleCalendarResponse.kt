@@ -13,10 +13,4 @@ data class ScheduleCalendarResponse(
     val color: CalendarColor,
     @field:Schema(description = "캘린더 종류 (DEFAULT=기본, SESSION=세션, CUSTOM=운영진이 만든 캘린더)", example = "CUSTOM")
     val type: CalendarType,
-    @field:Schema(
-        description = "캘린더에 속한 일반 일정 수 (모든 기수 합계). 커스텀 캘린더만 값이 있고 기본·세션 캘린더는 null",
-        example = "12",
-        nullable = true,
-    )
-    val scheduleCount: Long? = null,
 )

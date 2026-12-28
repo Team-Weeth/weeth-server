@@ -4,7 +4,7 @@ import com.weeth.domain.club.domain.repository.ClubReader
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.schedule.application.dto.request.ScheduleCalendarCreateRequest
 import com.weeth.domain.schedule.application.dto.request.ScheduleCalendarUpdateRequest
-import com.weeth.domain.schedule.application.dto.response.ScheduleCalendarResponse
+import com.weeth.domain.schedule.application.dto.response.AdminScheduleCalendarResponse
 import com.weeth.domain.schedule.application.exception.CalendarColorDuplicatedException
 import com.weeth.domain.schedule.application.exception.CalendarColorNotSelectableException
 import com.weeth.domain.schedule.application.exception.CalendarHasSchedulesException
@@ -40,7 +40,7 @@ class ManageScheduleCalendarUseCase(
         clubId: Long,
         request: ScheduleCalendarCreateRequest,
         userId: Long,
-    ): ScheduleCalendarResponse {
+    ): AdminScheduleCalendarResponse {
         clubPermissionPolicy.requireAdmin(clubId, userId)
         val name = request.name.trim()
         validateCustomColor(request.color)
@@ -64,7 +64,7 @@ class ManageScheduleCalendarUseCase(
                 currentCustomCount = customCount,
             )
         saveTranslatingDuplicates { scheduleCalendarRepository.saveAndFlush(calendar) }
-        return scheduleCalendarMapper.toResponse(calendar, scheduleCount = 0L)
+        return scheduleCalendarMapper.toAdminResponse(calendar, scheduleCount = 0L)
     }
 
     @Transactional
@@ -73,7 +73,7 @@ class ManageScheduleCalendarUseCase(
         calendarId: Long,
         request: ScheduleCalendarUpdateRequest,
         userId: Long,
-    ): ScheduleCalendarResponse {
+    ): AdminScheduleCalendarResponse {
         clubPermissionPolicy.requireAdmin(clubId, userId)
         val calendar = getCustomCalendar(clubId, calendarId)
         val name = request.name?.trim()
@@ -90,7 +90,7 @@ class ManageScheduleCalendarUseCase(
 
         calendar.update(name = name, color = request.color)
         saveTranslatingDuplicates { scheduleCalendarRepository.flush() }
-        return scheduleCalendarMapper.toResponse(calendar, eventRepository.countByCalendarId(calendarId))
+        return scheduleCalendarMapper.toAdminResponse(calendar, eventRepository.countByCalendarId(calendarId))
     }
 
     /**

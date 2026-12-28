@@ -22,4 +22,5 @@ enum class ScheduleResponseCode(
     CALENDAR_SAVE_SUCCESS(10811, HttpStatus.OK, "캘린더가 성공적으로 생성되었습니다."),
     CALENDAR_UPDATE_SUCCESS(10812, HttpStatus.OK, "캘린더가 성공적으로 수정되었습니다."),
     CALENDAR_DELETE_SUCCESS(10813, HttpStatus.OK, "캘린더가 성공적으로 삭제되었습니다."),
+    ADMIN_CALENDAR_FIND_ALL_SUCCESS(10814, HttpStatus.OK, "어드민 캘린더 목록이 성공적으로 조회되었습니다."),
 }
