@@ -35,6 +35,7 @@ class UserInfoTest :
             info.name shouldBe user.name
             info.profileImageUrl shouldBe "https://cdn.test/avatar.png"
             info.role shouldBe MemberRole.USER
+            info.clubMemberId shouldBe member.id
         }
 
         "ofClubMember — LEFT 멤버는 이름을 익명 라벨로, 프로필을 null로 치환한다" {
@@ -49,7 +50,7 @@ class UserInfoTest :
             info.role shouldBe MemberRole.USER
         }
 
-        "ofClubMember — LEFT 멤버라도 user id는 보존한다" {
+        "ofClubMember — LEFT 멤버라도 user id와 clubMemberId는 보존한다" {
             val member = ClubMember(club = club, user = user)
             member.accept()
             member.leave(LocalDateTime.now())
@@ -57,5 +58,6 @@ class UserInfoTest :
             val info = UserInfo.ofClubMember(member, null)
 
             info.id shouldBe user.id
+            info.clubMemberId shouldBe member.id
         }
     })

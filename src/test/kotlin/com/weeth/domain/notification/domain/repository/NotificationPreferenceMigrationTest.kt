@@ -16,7 +16,7 @@ class NotificationPreferenceMigrationTest :
         beforeSpec { mysql.start() }
         afterSpec { mysql.stop() }
 
-        "V23 migration은 MySQL에서 기본값·복합 유니크 키·참조 무결성을 적용한다" {
+        "V29 migration은 MySQL에서 기본값·복합 유니크 키·참조 무결성을 적용한다" {
             DriverManager.getConnection(mysql.jdbcUrl, mysql.username, mysql.password).use { connection ->
                 connection.createStatement().use { statement ->
                     statement.execute("CREATE TABLE users (user_id BIGINT NOT NULL PRIMARY KEY)")
@@ -26,7 +26,7 @@ class NotificationPreferenceMigrationTest :
                 }
                 ScriptUtils.executeSqlScript(
                     connection,
-                    ClassPathResource("db/migration/V23__add_notification_preferences.sql"),
+                    ClassPathResource("db/migration/V29__add_notification_preferences.sql"),
                 )
                 connection.createStatement().use { statement ->
                     statement.execute("INSERT INTO notification_setting (user_id, club_id) VALUES (1, 10)")

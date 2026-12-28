@@ -9,6 +9,8 @@ data class ScheduleDetailResponse(
     val id: Long,
     @field:Schema(description = "일정 유형", example = "SESSION")
     val type: Type,
+    @field:Schema(description = "일정이 속한 캘린더 ID", example = "115")
+    val calendarId: Long,
     @field:Schema(description = "제목", example = "1주차 정기모임")
     val title: String,
     @field:Schema(description = "설명")
@@ -25,8 +27,12 @@ data class ScheduleDetailResponse(
     val myAttendanceStatus: ScheduleAttendanceStatus?,
     @field:Schema(description = "출석 완료 시간 (COMPLETED일 때만, 나머지는 null)")
     val attendedAt: LocalDateTime?,
-    @field:Schema(description = "총 참석자 수 (SESSION만, EVENT는 null)")
+    @field:Schema(
+        description = "참석자 수 (SESSION만, EVENT는 null). 출석 체크 시작(시작 10분 전) 전에는 참석 예정자(PENDING), 이후에는 출석(ATTEND) 인원",
+    )
     val totalAttendees: Int?,
-    @field:Schema(description = "참석자 목록 (SESSION만, EVENT는 null)")
+    @field:Schema(
+        description = "참석자 목록 (SESSION만, EVENT는 null). 출석 체크 시작 전에는 참석 예정자(PENDING), 이후에는 출석(ATTEND) 인원이며 결석은 제외",
+    )
     val attendees: List<AttendeeResponse>?,
 )

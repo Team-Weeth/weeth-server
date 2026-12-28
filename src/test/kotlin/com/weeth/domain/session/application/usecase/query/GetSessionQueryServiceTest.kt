@@ -8,7 +8,9 @@ import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.club.fixture.ClubMemberTestFixture
 import com.weeth.domain.session.application.dto.response.SessionInfosResponse
 import com.weeth.domain.session.application.dto.response.SessionResponse
+import com.weeth.domain.session.application.exception.EndBeforeStartException
 import com.weeth.domain.session.application.exception.SessionNotFoundException
+import com.weeth.domain.session.application.exception.SessionPeriodIncompleteException
 import com.weeth.domain.session.application.mapper.SessionMapper
 import com.weeth.domain.session.domain.repository.SessionRepository
 import com.weeth.domain.session.fixture.SessionTestFixture
@@ -19,6 +21,10 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.TemporalAdjusters
 
 class GetSessionQueryServiceTest :
     DescribeSpec({
@@ -120,6 +126,132 @@ class GetSessionQueryServiceTest :
                     queryService.findSessionInfos(clubId, userId, 99)
                 }
                 verify(exactly = 0) { sessionRepository.findAllByClubIdAndCardinalOrderByStartDesc(any(), any()) }
+            }
+
+            context("기간(start/end)이 주어졌을 때") {
+                val start = LocalDateTime.of(2026, 4, 1, 0, 0)
+                val end = LocalDateTime.of(2026, 4, 30, 23, 59, 59)
+
+                it("start만 전달하면 SessionPeriodIncompleteException을 던진다") {
+                    shouldThrow<SessionPeriodIncompleteException> {
+                        queryService.findSessionInfos(clubId, userId, null, start, null)
+                    }
+                }
+
+                it("end만 전달하면 SessionPeriodIncompleteException을 던진다") {
+                    shouldThrow<SessionPeriodIncompleteException> {
+                        queryService.findSessionInfos(clubId, userId, null, null, end)
+                    }
+                }
+
+                it("start가 end보다 늦으면 EndBeforeStartException을 던진다") {
+                    shouldThrow<EndBeforeStartException> {
+                        queryService.findSessionInfos(clubId, userId, null, end, start)
+                    }
+                    verify(
+                        exactly = 0,
+                    ) { sessionRepository.findAllByClubIdAndPeriodOrderByStartDesc(any(), any(), any()) }
+                }
+
+                it("기간에 걸친 반복 그룹은 그룹 전체 세션으로 집계하고, 단일 세션은 그대로 포함한다") {
+                    val group = SessionTestFixture.createSessionGroup(id = 5L)
+                    val inPeriod =
+                        SessionTestFixture.createSession(
+                            id = 1L,
+                            sessionGroup = group,
+                            start = LocalDateTime.of(2026, 4, 7, 10, 0),
+                            end = LocalDateTime.of(2026, 4, 7, 12, 0),
+                        )
+                    val outOfPeriod =
+                        SessionTestFixture.createSession(
+                            id = 2L,
+                            sessionGroup = group,
+                            start = LocalDateTime.of(2026, 5, 5, 10, 0),
+                            end = LocalDateTime.of(2026, 5, 5, 12, 0),
+                        )
+                    val single =
+                        SessionTestFixture.createSession(
+                            id = 3L,
+                            start = LocalDateTime.of(2026, 4, 10, 10, 0),
+                            end = LocalDateTime.of(2026, 4, 10, 12, 0),
+                        )
+                    val response = mockk<SessionInfosResponse>()
+
+                    every { sessionRepository.findAllByClubIdAndPeriodOrderByStartDesc(clubId, start, end) } returns
+                        listOf(single, inPeriod)
+                    every { sessionRepository.findAllBySessionGroupIdInOrderByStartDesc(listOf(5L)) } returns
+                        listOf(outOfPeriod, inPeriod)
+                    every {
+                        sessionRepository.findAllByClubIdAndPeriodOrderByStartDesc(
+                            clubId,
+                            neq(start),
+                            neq(end),
+                        )
+                    } returns
+                        emptyList()
+                    every { sessionMapper.toGroupResponse(any(), any()) } returns mockk(relaxed = true)
+                    every { sessionMapper.toSingleGroupResponse(any()) } returns mockk(relaxed = true)
+                    every { sessionMapper.toInfos(any(), any()) } returns response
+
+                    queryService.findSessionInfos(clubId, userId, null, start, end) shouldBe response
+
+                    verify {
+                        sessionMapper.toGroupResponse(
+                            group,
+                            match { it.size == 2 && it.toSet() == setOf(inPeriod, outOfPeriod) },
+                        )
+                    }
+                    verify { sessionMapper.toSingleGroupResponse(single) }
+                    verify(exactly = 0) { sessionRepository.findAllByClubIdOrderByStartDesc(any()) }
+                }
+
+                it("thisWeek는 조회 기간과 무관하게 이번 주 범위로 별도 조회한다") {
+                    val weekStart =
+                        LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay()
+                    val thisWeekSession =
+                        SessionTestFixture.createSession(
+                            id = 9L,
+                            start = weekStart.plusHours(10),
+                            end = weekStart.plusHours(12),
+                        )
+                    val response = mockk<SessionInfosResponse>()
+
+                    every { sessionRepository.findAllByClubIdAndPeriodOrderByStartDesc(clubId, start, end) } returns
+                        emptyList()
+                    every {
+                        sessionRepository.findAllByClubIdAndPeriodOrderByStartDesc(
+                            clubId,
+                            weekStart,
+                            any(),
+                        )
+                    } returns
+                        listOf(thisWeekSession)
+                    every { sessionMapper.toInfos(any(), any()) } returns response
+
+                    queryService.findSessionInfos(clubId, userId, null, start, end) shouldBe response
+
+                    verify { sessionRepository.findAllByClubIdAndPeriodOrderByStartDesc(clubId, weekStart, any()) }
+                    verify { sessionMapper.toInfos(listOf(thisWeekSession), emptyList()) }
+                }
+
+                it("cardinal과 함께 전달하면 기수+기간 조회를 사용한다") {
+                    val cardinal = CardinalTestFixture.createCardinal(cardinalNumber = 3)
+
+                    every { cardinalReader.findByClubIdAndCardinalNumber(clubId, 3) } returns cardinal
+                    every {
+                        sessionRepository.findAllByClubIdAndCardinalAndPeriodOrderByStartDesc(clubId, 3, any(), any())
+                    } returns emptyList()
+                    every { sessionMapper.toInfos(any(), any()) } returns mockk()
+
+                    queryService.findSessionInfos(clubId, userId, 3, start, end)
+
+                    verify {
+                        sessionRepository.findAllByClubIdAndCardinalAndPeriodOrderByStartDesc(clubId, 3, start, end)
+                    }
+                    verify(
+                        exactly = 0,
+                    ) { sessionRepository.findAllByClubIdAndPeriodOrderByStartDesc(any(), any(), any()) }
+                }
             }
         }
     })

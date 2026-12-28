@@ -41,6 +41,7 @@ class PostMapperTest :
         every { board.canWriteBy(any()) } returns true
         every { board.isCommentEnabled } returns true
 
+        every { authorMember.id } returns 5L
         every { authorMember.memberRole } returns MemberRole.USER
         every { authorMember.memberStatus } returns MemberStatus.ACTIVE
         every { authorMember.profileImageStorageKey } returns null
@@ -112,6 +113,7 @@ class PostMapperTest :
                 every { leftUser.name } returns "노출되면안됨"
 
                 val leftMember = mockk<ClubMember>()
+                every { leftMember.id } returns 99L
                 every { leftMember.memberRole } returns MemberRole.USER
                 every { leftMember.memberStatus } returns MemberStatus.LEFT
                 every { leftMember.profileImageStorageKey } returns "POST/2026-05/leak.png"
@@ -150,7 +152,14 @@ class PostMapperTest :
                     listOf(
                         CommentResponse(
                             id = 10L,
-                            author = UserInfo(id = 2L, name = "댓글작성자", profileImageUrl = null, role = MemberRole.USER),
+                            author =
+                                UserInfo(
+                                    id = 2L,
+                                    clubMemberId = 2L,
+                                    name = "댓글작성자",
+                                    profileImageUrl = null,
+                                    role = MemberRole.USER,
+                                ),
                             content = "댓글",
                             time = LocalDateTime.now(),
                             fileUrls = emptyList(),

@@ -4,10 +4,12 @@ import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.fixture.AttendanceTestFixture.createActiveUser
 import com.weeth.domain.attendance.fixture.AttendanceTestFixture.createAttendance
 import com.weeth.domain.club.fixture.ClubMemberTestFixture
+import com.weeth.domain.session.fixture.SessionTestFixture
 import com.weeth.domain.session.fixture.SessionTestFixture.createOneDaySession
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 class AttendanceTest :
     DescribeSpec({
@@ -90,6 +92,27 @@ class AttendanceTest :
                     )
 
                 attendance.isWrong(1234) shouldBe false
+            }
+        }
+        describe("isShownAsAttendee") {
+            val start = LocalDateTime.of(2026, 3, 1, 10, 0)
+            val target = SessionTestFixture.createSession(start = start, end = start.plusHours(2))
+
+            fun attendanceOf(apply: Attendance.() -> Unit = {}) =
+                createAttendance(target, ClubMemberTestFixture.createActiveMember(club = target.club)).apply(apply)
+
+            it("출석 체크 전에는 PENDING만 노출한다") {
+                val before = start.minusMinutes(11)
+                attendanceOf().isShownAsAttendee(before) shouldBe true
+                attendanceOf { attend() }.isShownAsAttendee(before) shouldBe false
+                attendanceOf { absent() }.isShownAsAttendee(before) shouldBe false
+            }
+
+            it("출석 체크 시작 이후에는 ATTEND만 노출한다") {
+                val after = start.minusMinutes(10)
+                attendanceOf().isShownAsAttendee(after) shouldBe false
+                attendanceOf { attend() }.isShownAsAttendee(after) shouldBe true
+                attendanceOf { absent() }.isShownAsAttendee(after) shouldBe false
             }
         }
     })

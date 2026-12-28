@@ -12,6 +12,9 @@ import com.weeth.domain.club.domain.repository.ClubReader
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.club.fixture.ClubMemberTestFixture
 import com.weeth.domain.club.fixture.ClubTestFixture
+import com.weeth.domain.schedule.domain.enums.CalendarType
+import com.weeth.domain.schedule.domain.repository.ScheduleCalendarReader
+import com.weeth.domain.schedule.fixture.ScheduleCalendarTestFixture
 import com.weeth.domain.session.application.dto.request.SessionCreateRequest
 import com.weeth.domain.session.application.event.SessionCreatedEvent
 import com.weeth.domain.session.application.exception.RecurrenceEndDateBeforeStartException
@@ -51,6 +54,7 @@ class CreateSessionUseCaseTest :
         val clubReader = mockk<ClubReader>()
         val clubMemberCardinalReader = mockk<ClubMemberCardinalReader>()
         val clubPermissionPolicy = mockk<ClubPermissionPolicy>(relaxed = true)
+        val scheduleCalendarReader = mockk<ScheduleCalendarReader>()
         val recurringSessionPolicy = RecurringSessionPolicy()
         val sessionMapper = SessionMapper(recurringSessionPolicy)
         val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
@@ -68,6 +72,7 @@ class CreateSessionUseCaseTest :
                 clubPermissionPolicy = clubPermissionPolicy,
                 recurringSessionPolicy = recurringSessionPolicy,
                 eventPublisher = eventPublisher,
+                scheduleCalendarReader = scheduleCalendarReader,
             )
 
         val clubId = 1L
@@ -75,6 +80,7 @@ class CreateSessionUseCaseTest :
         val club = ClubTestFixture.createClub(id = clubId)
         val user = UserTestFixture.createActiveUser1()
         val cardinal = CardinalTestFixture.createCardinal(cardinalNumber = 1, club = club)
+        val sessionCalendar = ScheduleCalendarTestFixture.createSessionCalendar(id = 102L, club = club)
 
         beforeTest {
             clearMocks(
@@ -87,7 +93,9 @@ class CreateSessionUseCaseTest :
                 clubMemberCardinalReader,
                 clubPermissionPolicy,
                 eventPublisher,
+                scheduleCalendarReader,
             )
+            every { scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION) } returns sessionCalendar
             every { clubReader.getClubById(clubId) } returns club
             every { userReader.getById(userId) } returns user
             every { cardinalReader.findByClubIdAndCardinalNumber(clubId, 1) } returns cardinal
@@ -128,6 +136,22 @@ class CreateSessionUseCaseTest :
                     verify(exactly = 0) { sessionGroupRepository.save(any()) }
                     verify(exactly = 0) { sessionRepository.saveAll(any<List<Session>>()) }
                 }
+
+                it("세션 캘린더에 속한 세션으로 만든다") {
+                    val sessionSlot = slot<Session>()
+                    every { sessionRepository.save(capture(sessionSlot)) } answers { firstArg() }
+
+                    useCase.create(clubId, singleRequest(), userId)
+
+                    sessionSlot.captured.calendarId shouldBe 102L
+                }
+
+                it("세션 캘린더가 없는 동아리면 세션을 만들지 않는다") {
+                    every { scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION) } returns null
+
+                    shouldThrow<IllegalStateException> { useCase.create(clubId, singleRequest(), userId) }
+                    verify(exactly = 0) { sessionRepository.save(any()) }
+                }
             }
 
             context("반복 세션 생성 (WEEKLY)") {
@@ -159,6 +183,7 @@ class CreateSessionUseCaseTest :
                             },
                         )
                     }
+                    sessionsSlot.captured.all { it.calendarId == 102L } shouldBe true
                 }
 
                 it("멤버가 있으면 세션 수 × 멤버 수 만큼 출석 레코드가 생성된다") {
@@ -347,3 +372,15 @@ class CreateSessionUseCaseTest :
             }
         }
     })
+
+private fun singleRequest() =
+    SessionCreateRequest(
+        title = "1차 정기모임",
+        content = null,
+        location = null,
+        cardinal = 1,
+        start = LocalDateTime.of(2026, 4, 1, 10, 0),
+        end = LocalDateTime.of(2026, 4, 1, 12, 0),
+        recurrenceType = null,
+        recurrenceEndDate = null,
+    )
