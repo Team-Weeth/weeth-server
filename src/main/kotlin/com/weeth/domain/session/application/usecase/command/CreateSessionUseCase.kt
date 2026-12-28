@@ -56,7 +56,7 @@ class CreateSessionUseCase(
                 .findAllByClubIdAndCardinalNumber(clubId, request.cardinal, MemberStatus.ACTIVE)
                 .map { it.clubMember }
 
-        // 모든 동아리는 생성 시(또는 V31·V32에서) 세션 캘린더를 갖는다
+        // 모든 동아리는 생성 시(또는 V27·V28에서) 세션 캘린더를 갖는다
         val calendarId =
             checkNotNull(scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION)) {
                 "세션 캘린더가 없는 동아리입니다. clubId=$clubId"

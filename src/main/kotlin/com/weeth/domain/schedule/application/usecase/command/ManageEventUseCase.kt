@@ -88,7 +88,7 @@ class ManageEventUseCase(
         return calendar
     }
 
-    // 모든 동아리는 생성 시(또는 V31·V32에서) 기본 캘린더를 갖는다
+    // 모든 동아리는 생성 시(또는 V27·V28에서) 기본 캘린더를 갖는다
     private fun getDefaultCalendar(clubId: Long): ScheduleCalendar =
         checkNotNull(scheduleCalendarRepository.findByClubIdAndType(clubId, CalendarType.DEFAULT)) {
             "기본 캘린더가 없는 동아리입니다. clubId=$clubId"

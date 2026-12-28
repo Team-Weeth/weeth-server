@@ -1,7 +1,7 @@
--- 멀티 캘린더 2단계: V31 배포 중 옛 코드가 만든 데이터를 메운 뒤 calendar_id를 NOT NULL로 바꾼다.
--- V31과 반드시 다른 prod 릴리즈로 배포한다. 이 마이그레이션이 도는 동안의 옛 코드(V31 버전)는 이미 캘린더를 채운다.
+-- 멀티 캘린더 2단계: V27 배포 중 옛 코드가 만든 데이터를 메운 뒤 calendar_id를 NOT NULL로 바꾼다.
+-- V27과 반드시 다른 prod 릴리즈로 배포한다. 이 마이그레이션이 도는 동안의 옛 코드(V27 버전)는 이미 캘린더를 채운다.
 
--- V31 배포 중 옛 코드가 만든 동아리에는 기본 캘린더가 없다
+-- V27 배포 중 옛 코드가 만든 동아리에는 기본 캘린더가 없다
 INSERT INTO schedule_calendar (club_id, name, color, type, created_at, modified_at)
 SELECT c.club_id, '캘린더', 'SECONDARY', 'DEFAULT', NOW(6), NOW(6)
 FROM club c
