@@ -9,6 +9,7 @@ import com.weeth.domain.notification.application.event.SendPushNotificationEvent
 import com.weeth.domain.notification.application.usecase.command.CreateNotificationUseCase
 import com.weeth.domain.notification.application.usecase.command.EnqueueNotificationDeliveryUseCase
 import com.weeth.domain.notification.application.usecase.command.ManageNotificationTokenUseCase
+import com.weeth.domain.notification.application.usecase.command.SendPushNotificationUseCase
 import com.weeth.domain.notification.domain.entity.NotificationPreference
 import com.weeth.domain.notification.domain.entity.NotificationSetting
 import com.weeth.domain.notification.domain.entity.NotificationToken
@@ -154,11 +155,7 @@ class NotificationGenerationIntegrationTest(
                 PushNotificationResult()
             }
             SendPushNotificationEventListener(
-                tokens,
-                sender,
-                tokenUseCase,
-                recipients,
-                duesPolicy,
+                SendPushNotificationUseCase(tokens, sender, tokenUseCase, recipients, duesPolicy),
             ).handle(probe.events.single())
             verify(exactly = 1) {
                 sender.sendMulticast(

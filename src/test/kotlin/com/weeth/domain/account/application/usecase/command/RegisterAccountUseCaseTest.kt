@@ -5,6 +5,7 @@ import com.weeth.domain.account.application.dto.request.SaveAccountBankAccountRe
 import com.weeth.domain.account.application.dto.request.SaveAccountBasicRequest
 import com.weeth.domain.account.application.dto.request.SaveAccountCarryOverRequest
 import com.weeth.domain.account.application.dto.request.SavePaymentTargetsRequest
+import com.weeth.domain.account.application.event.DuesObligationsCreatedEvent
 import com.weeth.domain.account.application.exception.AccountCarryOverAmountMismatchException
 import com.weeth.domain.account.application.exception.AccountExistsException
 import com.weeth.domain.account.application.exception.AccountInvalidDraftStateException
@@ -47,6 +48,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.test.util.ReflectionTestUtils
 import java.time.LocalDateTime
 
 class RegisterAccountUseCaseTest :
@@ -453,6 +455,73 @@ class RegisterAccountUseCaseTest :
         }
 
         describe("completeRegistration") {
+            it("100명 납부 의무를 금액·대상 ID와 함께 목록 이벤트 하나로 발행한다") {
+                val account =
+                    AccountTestFixture.createAccount(
+                        id = 1L,
+                        club = club,
+                        cardinal = 5,
+                        status = AccountStatus.DRAFT,
+                    )
+                account.updateBasicInfo("5기 회비", Money.of(30_000), "운영비")
+                account.updateBankAccount(bankAccount = null, visible = false)
+                val targets =
+                    (1L..100L).map { id ->
+                        AccountPaymentTarget
+                            .createTargeted(
+                                account,
+                                ClubMemberTestFixture.createActiveMember(
+                                    id = id,
+                                    club = club,
+                                    user = UserTestFixture.createActiveUser1(id),
+                                ),
+                                Money.of(1_000 + id.toInt()),
+                            ).also { ReflectionTestUtils.setField(it, "id", id) }
+                    }
+                val event = slot<DuesObligationsCreatedEvent>()
+                every { accountRepository.findByIdWithLock(1L) } returns account
+                every {
+                    accountRepository.findTopByClubIdAndCardinalLessThanAndStatusOrderByCardinalDesc(
+                        any(),
+                        any(),
+                        any(),
+                    )
+                } returns null
+                every { paymentTargetRepository.findAllByAccountIdOrderByIdAsc(1L) } returns targets
+                every { eventPublisher.publishEvent(capture(event)) } returns Unit
+
+                useCase.completeRegistration(clubId, 1L, userId)
+
+                event.captured.obligations.map { it.paymentTargetId } shouldBe (1L..100L).toList()
+                event.captured.obligations.map { it.amount } shouldBe (1..100).map { 1_000 + it }
+                verify(exactly = 1) { eventPublisher.publishEvent(any<Any>()) }
+            }
+
+            it("미납 대상이 없으면 목록 이벤트를 발행하지 않는다") {
+                val account =
+                    AccountTestFixture.createAccount(
+                        id = 1L,
+                        club = club,
+                        cardinal = 5,
+                        status = AccountStatus.DRAFT,
+                    )
+                account.updateBasicInfo("5기 회비", Money.of(30_000), "운영비")
+                account.updateBankAccount(bankAccount = null, visible = false)
+                every { accountRepository.findByIdWithLock(1L) } returns account
+                every {
+                    accountRepository.findTopByClubIdAndCardinalLessThanAndStatusOrderByCardinalDesc(
+                        any(),
+                        any(),
+                        any(),
+                    )
+                } returns null
+                every { paymentTargetRepository.findAllByAccountIdOrderByIdAsc(1L) } returns emptyList()
+
+                useCase.completeRegistration(clubId, 1L, userId)
+
+                verify(exactly = 0) { eventPublisher.publishEvent(any<Any>()) }
+            }
+
             it("초안 작성 중 탈퇴/퇴출된 멤버의 미납 대상 행은 제외 처리하고 활성화한다") {
                 val account = Account.createDraft(club = club, cardinal = 5)
                 account.updateBasicInfo("5기 회비", Money.of(30_000), "운영비")
