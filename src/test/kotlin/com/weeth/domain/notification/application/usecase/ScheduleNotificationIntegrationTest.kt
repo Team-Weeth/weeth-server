@@ -58,7 +58,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 
-@DataJpaTest(properties = ["notification.dispatch.enabled=true"])
+@DataJpaTest(properties = ["weeth.notification.enabled=true", "notification.dispatch.enabled=true"])
 @Import(
     TestContainersConfig::class,
     TimeConfig::class,
