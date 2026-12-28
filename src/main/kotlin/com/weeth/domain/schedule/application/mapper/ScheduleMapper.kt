@@ -24,6 +24,7 @@ class ScheduleMapper(
             start = event.start,
             end = event.end,
             type = Type.EVENT,
+            calendarId = event.calendar.id,
             location = event.location,
             cardinal = event.cardinal,
         )
@@ -35,6 +36,7 @@ class ScheduleMapper(
             start = session.start,
             end = session.end,
             type = Type.SESSION,
+            calendarId = session.calendarId,
             location = session.location,
             cardinal = session.cardinal,
             sessionStatus = session.status,
@@ -44,6 +46,7 @@ class ScheduleMapper(
         ScheduleDetailResponse(
             id = event.id,
             type = Type.EVENT,
+            calendarId = event.calendar.id,
             title = event.title,
             description = event.content,
             location = event.location,
@@ -65,6 +68,7 @@ class ScheduleMapper(
         ScheduleDetailResponse(
             id = session.id,
             type = Type.SESSION,
+            calendarId = session.calendarId,
             title = session.title,
             description = session.content,
             location = session.location,
@@ -81,6 +85,7 @@ class ScheduleMapper(
         AdminScheduleDetailResponse(
             id = event.id,
             type = Type.EVENT,
+            calendarId = event.calendar.id,
             title = event.title,
             description = event.content,
             location = event.location,
@@ -97,6 +102,7 @@ class ScheduleMapper(
         AdminScheduleDetailResponse(
             id = session.id,
             type = Type.SESSION,
+            calendarId = session.calendarId,
             title = session.title,
             description = session.content,
             location = session.location,

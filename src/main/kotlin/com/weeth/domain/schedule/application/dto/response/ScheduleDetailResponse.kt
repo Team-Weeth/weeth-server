@@ -9,6 +9,8 @@ data class ScheduleDetailResponse(
     val id: Long,
     @field:Schema(description = "일정 유형", example = "SESSION")
     val type: Type,
+    @field:Schema(description = "일정이 속한 캘린더 ID", example = "115")
+    val calendarId: Long,
     @field:Schema(description = "제목", example = "1주차 정기모임")
     val title: String,
     @field:Schema(description = "설명")

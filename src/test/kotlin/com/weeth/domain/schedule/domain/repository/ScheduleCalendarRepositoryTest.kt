@@ -35,7 +35,6 @@ class ScheduleCalendarRepositoryTest(
                     ScheduleTestFixture.createEvent(club = club, calendar = defaultCalendar),
                     ScheduleTestFixture.createEvent(club = club, calendar = promotion, cardinal = 1),
                     ScheduleTestFixture.createEvent(club = club, calendar = promotion, cardinal = 2),
-                    ScheduleTestFixture.createEvent(club = club, calendar = null),
                 ),
             )
 

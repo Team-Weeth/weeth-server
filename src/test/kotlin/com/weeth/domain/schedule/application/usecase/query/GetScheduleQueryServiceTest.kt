@@ -86,6 +86,7 @@ class GetScheduleQueryServiceTest :
                         start = event.start,
                         end = event.end,
                         type = Type.EVENT,
+                        calendarId = 1L,
                         location = "Test Location",
                         cardinal = cardinal,
                     )
@@ -96,6 +97,7 @@ class GetScheduleQueryServiceTest :
                         start = session.start,
                         end = session.end,
                         type = Type.SESSION,
+                        calendarId = 1L,
                         location = "Test Location",
                         cardinal = cardinal,
                     )
@@ -121,6 +123,7 @@ class GetScheduleQueryServiceTest :
                         start = event.start,
                         end = event.end,
                         type = Type.EVENT,
+                        calendarId = 1L,
                         location = "Test Location",
                         cardinal = cardinal,
                     )
@@ -143,6 +146,7 @@ class GetScheduleQueryServiceTest :
                         start = session.start,
                         end = session.end,
                         type = Type.SESSION,
+                        calendarId = 1L,
                         location = "Test Location",
                         cardinal = cardinal,
                     )
@@ -210,6 +214,7 @@ class GetScheduleQueryServiceTest :
                 start = startAt,
                 end = startAt.plusHours(1),
                 type = type,
+                calendarId = 1L,
                 location = null,
                 cardinal = cardinal,
             )

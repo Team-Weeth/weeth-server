@@ -17,7 +17,7 @@ object ScheduleTestFixture {
         cardinal: Int = 1,
         start: LocalDateTime = LocalDateTime.of(2026, 3, 1, 10, 0),
         end: LocalDateTime = LocalDateTime.of(2026, 3, 1, 12, 0),
-        calendar: ScheduleCalendar? = null,
+        calendar: ScheduleCalendar = ScheduleCalendarTestFixture.createDefaultCalendar(club = club),
     ): Event {
         val event =
             Event.create(

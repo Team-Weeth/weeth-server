@@ -20,6 +20,7 @@ class EventMapper {
             name = event.user?.name,
             cardinal = event.cardinal,
             type = Type.EVENT,
+            calendarId = event.calendar.id,
             start = event.start,
             end = event.end,
             createdAt = event.createdAt,
@@ -30,7 +31,7 @@ class EventMapper {
         club: Club,
         request: ScheduleSaveRequest,
         user: User,
-        calendar: ScheduleCalendar?,
+        calendar: ScheduleCalendar,
     ): Event =
         Event.create(
             club = club,

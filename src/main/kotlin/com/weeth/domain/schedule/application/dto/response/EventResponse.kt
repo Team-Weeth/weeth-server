@@ -19,6 +19,8 @@ data class EventResponse(
     val cardinal: Int,
     @field:Schema(description = "일정 타입", example = "EVENT")
     val type: Type,
+    @field:Schema(description = "일정이 속한 캘린더 ID", example = "115")
+    val calendarId: Long,
     @field:Schema(description = "시작 시간")
     val start: LocalDateTime,
     @field:Schema(description = "종료 시간")

@@ -18,6 +18,9 @@ enum class EventErrorCode(
     @ExplainError("기본 캘린더(캘린더·세션)를 수정하거나 삭제하려는 경우에 발생합니다.")
     SYSTEM_CALENDAR_NOT_EDITABLE(20802, HttpStatus.BAD_REQUEST, "기본 캘린더는 수정하거나 삭제할 수 없습니다."),
 
+    @ExplainError("일반 일정을 세션 캘린더에 넣으려는 경우에 발생합니다. 세션은 세션 생성 API로 만듭니다.")
+    SESSION_CALENDAR_NOT_ASSIGNABLE(20803, HttpStatus.BAD_REQUEST, "세션 캘린더에는 일반 일정을 넣을 수 없습니다."),
+
     @ExplainError("같은 동아리에 같은 이름의 캘린더가 이미 있는 경우에 발생합니다.")
     CALENDAR_NAME_DUPLICATED(20804, HttpStatus.CONFLICT, "이미 같은 이름의 캘린더가 있습니다."),
 
