@@ -523,6 +523,87 @@ class GetScheduleQueryServiceTest :
                     }
                 }
 
+                it("지난 세션이면 자동 마감 전 PENDING이어도 ABSENT 상태로 매퍼를 호출한다") {
+                    val session =
+                        SessionTestFixture.createSession(
+                            id = 1L,
+                            club = club,
+                            start = LocalDateTime.now().minusDays(10),
+                            end = LocalDateTime.now().minusDays(10).plusHours(2),
+                            status = SessionStatus.OPEN,
+                        )
+                    val attendance = AttendanceTestFixture.createAttendance(session, member)
+
+                    every { sessionReader.getById(1L) } returns session
+                    every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
+                    every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
+                    every { scheduleMapper.toDetailResponse(session, emptyList(), any(), any()) } returns mockk()
+
+                    queryService.findDetail(clubId, userId, 1L, Type.SESSION)
+                    verify {
+                        scheduleMapper.toDetailResponse(
+                            session,
+                            emptyList(),
+                            ScheduleAttendanceStatus.ABSENT,
+                            null,
+                        )
+                    }
+                }
+
+                it("시작 전이어도 출석 가능 시간(시작 10분 전)이면 OPEN 상태로 매퍼를 호출한다") {
+                    val session =
+                        SessionTestFixture.createSession(
+                            id = 1L,
+                            club = club,
+                            start = LocalDateTime.now().plusMinutes(5),
+                            end = LocalDateTime.now().plusHours(2),
+                            status = SessionStatus.OPEN,
+                        )
+                    val attendance = AttendanceTestFixture.createAttendance(session, member)
+
+                    every { sessionReader.getById(1L) } returns session
+                    every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
+                    every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
+                    every { scheduleMapper.toDetailResponse(session, emptyList(), any(), any()) } returns mockk()
+
+                    queryService.findDetail(clubId, userId, 1L, Type.SESSION)
+                    verify {
+                        scheduleMapper.toDetailResponse(
+                            session,
+                            emptyList(),
+                            ScheduleAttendanceStatus.OPEN,
+                            null,
+                        )
+                    }
+                }
+
+                it("종료 후 10분 이내면 OPEN 상태로 매퍼를 호출한다") {
+                    val session =
+                        SessionTestFixture.createSession(
+                            id = 1L,
+                            club = club,
+                            start = LocalDateTime.now().minusHours(2),
+                            end = LocalDateTime.now().minusMinutes(5),
+                            status = SessionStatus.OPEN,
+                        )
+                    val attendance = AttendanceTestFixture.createAttendance(session, member)
+
+                    every { sessionReader.getById(1L) } returns session
+                    every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
+                    every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
+                    every { scheduleMapper.toDetailResponse(session, emptyList(), any(), any()) } returns mockk()
+
+                    queryService.findDetail(clubId, userId, 1L, Type.SESSION)
+                    verify {
+                        scheduleMapper.toDetailResponse(
+                            session,
+                            emptyList(),
+                            ScheduleAttendanceStatus.OPEN,
+                            null,
+                        )
+                    }
+                }
+
                 it("세션이 없으면 SessionNotFoundException을 던진다") {
                     every { sessionReader.getById(99L) } throws SessionNotFoundException()
 

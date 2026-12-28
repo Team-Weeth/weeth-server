@@ -185,15 +185,8 @@ class GetScheduleQueryService(
         attendance: Attendance?,
         session: Session,
         now: LocalDateTime,
-    ): ScheduleAttendanceStatus {
-        if (attendance == null) {
-            return when {
-                session.isBeforeCheckIn(now) -> ScheduleAttendanceStatus.UPCOMING
-                session.status == SessionStatus.OPEN && session.isCheckInAllowed(now) -> ScheduleAttendanceStatus.OPEN
-                else -> ScheduleAttendanceStatus.ABSENT
-            }
-        }
-        return when (attendance.status) {
+    ): ScheduleAttendanceStatus =
+        when (attendance?.status) {
             AttendanceStatus.ATTEND -> {
                 ScheduleAttendanceStatus.COMPLETED
             }
@@ -202,15 +195,23 @@ class GetScheduleQueryService(
                 ScheduleAttendanceStatus.ABSENT
             }
 
-            AttendanceStatus.PENDING -> {
-                val isOpen =
-                    session.status == SessionStatus.OPEN &&
-                        !now.isBefore(session.start) &&
-                        !now.isAfter(session.end)
-                if (isOpen) ScheduleAttendanceStatus.OPEN else ScheduleAttendanceStatus.UPCOMING
+            // 자동 마감 전이라 PENDING이어도 출석 가능 시간이 지났으면 결석으로 본다
+            AttendanceStatus.PENDING, null -> {
+                when {
+                    session.isBeforeCheckIn(now) -> {
+                        ScheduleAttendanceStatus.UPCOMING
+                    }
+
+                    session.status == SessionStatus.OPEN && session.isCheckInAllowed(now) -> {
+                        ScheduleAttendanceStatus.OPEN
+                    }
+
+                    else -> {
+                        ScheduleAttendanceStatus.ABSENT
+                    }
+                }
             }
         }
-    }
 
     fun findYearly(
         clubId: Long,

@@ -20,7 +20,7 @@ data class SessionCreateRequest(
     val cardinal: Int,
     @field:Schema(description = "시작 시간", example = "2026-03-26T10:00:00")
     val start: LocalDateTime,
-    @field:Schema(description = "종료 시간", example = "2026-03-26T22:00:00")
+    @field:Schema(description = "종료 시간 (반복 주기 이상으로 긴 기간이면 종료 시각만 적용)", example = "2026-03-26T22:00:00")
     val end: LocalDateTime,
     @field:Schema(description = "반복 설정 (null=비반복, DAILY/WEEKLY/MONTHLY)")
     val recurrenceType: RecurrenceType?,

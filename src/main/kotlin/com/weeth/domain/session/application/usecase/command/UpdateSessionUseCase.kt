@@ -94,7 +94,8 @@ class UpdateSessionUseCase(
         val effectiveTitle = request.title ?: session.title
 
         futureSessions.forEach { s ->
-            val (start, end) = recurringSessionPolicy.adjustTime(s.start, effectiveStart, effectiveEnd)
+            val (start, end) =
+                recurringSessionPolicy.adjustTime(s.start, effectiveStart, effectiveEnd, group.recurrenceType)
             s.updateInfo(
                 title = effectiveTitle,
                 content = request.content ?: s.content,

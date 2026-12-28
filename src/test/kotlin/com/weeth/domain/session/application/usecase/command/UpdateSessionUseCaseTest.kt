@@ -246,6 +246,40 @@ class UpdateSessionUseCaseTest :
                     session2.start.toLocalTime() shouldBe LocalTime.of(10, 0)
                 }
 
+                it("요청의 종료일이 몇 주 뒤여도 각 회차는 시작한 날에 끝난다") {
+                    val group = SessionTestFixture.createSessionGroup(id = 1L)
+                    val sessions =
+                        listOf(1, 8).mapIndexed { index, day ->
+                            SessionTestFixture.createSession(
+                                id = index + 1L,
+                                club = club,
+                                sessionGroup = group,
+                                start = LocalDateTime.of(2026, 4, day, 10, 0),
+                                end = LocalDateTime.of(2026, 4, day, 12, 0),
+                            )
+                        }
+
+                    val firstStart = sessions[0].start
+                    every { sessionRepository.findByIdWithLock(1L) } returns sessions[0]
+                    every {
+                        sessionRepository.findAllBySessionGroupAndStartGreaterThanEqualWithLock(group, firstStart)
+                    } returns sessions
+
+                    val request =
+                        SessionUpdateRequest(
+                            title = null,
+                            content = null,
+                            location = null,
+                            start = LocalDateTime.of(2026, 4, 1, 14, 0),
+                            end = LocalDateTime.of(2026, 4, 29, 16, 0),
+                        )
+
+                    useCase.update(clubId, 1L, request, userId, scope = UpdateScope.THIS_AND_FUTURE)
+
+                    sessions[0].end shouldBe LocalDateTime.of(2026, 4, 1, 16, 0)
+                    sessions[1].end shouldBe LocalDateTime.of(2026, 4, 8, 16, 0)
+                }
+
                 it("자정을 넘는 시간으로 변경하면 end 날짜가 다음날로 설정된다") {
                     val group = SessionTestFixture.createSessionGroup(id = 1L)
                     val session1 =

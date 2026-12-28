@@ -10,16 +10,40 @@ import java.time.format.DateTimeFormatter
 
 @Service
 class RecurringSessionPolicy {
+    /**
+     * 회차의 날짜는 유지하고 시작/종료 시각만 바꾼다.
+     * 생성 화면에서 종료일을 반복 종료일로 넣기도 한다. 기간이 반복 주기 이상이면 다음 회차와 겹치므로
+     * 종료일은 무시하고, 시작 이후 처음 돌아오는 종료 시각까지를 한 회차로 본다.
+     */
     fun adjustTime(
         originalStart: LocalDateTime,
         newStart: LocalDateTime,
         newEnd: LocalDateTime,
+        recurrenceType: RecurrenceType,
     ): Pair<LocalDateTime, LocalDateTime> {
         val startTime = newStart.toLocalTime()
-        val duration = Duration.between(newStart, newEnd)
+        val duration = occurrenceDuration(newStart, newEnd, recurrenceType)
         val start = LocalDateTime.of(originalStart.toLocalDate(), startTime)
 
         return start to start.plus(duration)
+    }
+
+    private fun occurrenceDuration(
+        start: LocalDateTime,
+        end: LocalDateTime,
+        recurrenceType: RecurrenceType,
+    ): Duration {
+        val duration = Duration.between(start, end)
+        val nextStart =
+            when (recurrenceType) {
+                RecurrenceType.MONTHLY -> start.plusMonths(1)
+                RecurrenceType.WEEKLY -> start.plusWeeks(1)
+                RecurrenceType.DAILY -> start.plusDays(1)
+            }
+        if (end.isBefore(nextStart)) return duration
+
+        val remainder = Duration.ofNanos(duration.toNanos() % ONE_DAY.toNanos())
+        return if (remainder.isZero) ONE_DAY else remainder
     }
 
     /**
@@ -48,7 +72,7 @@ class RecurringSessionPolicy {
             if (currentDate.isAfter(recurrenceEndDate)) break
 
             val base = LocalDateTime.of(currentDate, startDateTime.toLocalTime())
-            val (start, end) = adjustTime(base, startDateTime, endDateTime)
+            val (start, end) = adjustTime(base, startDateTime, endDateTime, recurrenceType)
             schedules.add(start to end)
             index++
         }
@@ -94,5 +118,9 @@ class RecurringSessionPolicy {
                 "매월 ${baseDate.dayOfMonth}일 $timeStr"
             }
         }
+    }
+
+    companion object {
+        private val ONE_DAY: Duration = Duration.ofDays(1)
     }
 }

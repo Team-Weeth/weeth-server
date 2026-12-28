@@ -133,6 +133,73 @@ class RecurringSessionPolicyTest :
             schedules[1].second shouldBe LocalDateTime.of(2026, 3, 3, 2, 0)
         }
 
+        // === 종료일이 며칠 뒤인 요청 ===
+
+        "종료일을 반복 종료일로 넣어도 각 회차는 시작한 날의 종료 시각에 끝난다" {
+            val schedules =
+                policy.calculateSchedules(
+                    LocalDateTime.of(2026, 12, 18, 14, 0),
+                    LocalDateTime.of(2027, 1, 15, 16, 0),
+                    RecurrenceType.WEEKLY,
+                    LocalDate.of(2027, 1, 15),
+                )
+
+            schedules shouldHaveSize 5
+            schedules.first() shouldBe
+                (LocalDateTime.of(2026, 12, 18, 14, 0) to LocalDateTime.of(2026, 12, 18, 16, 0))
+            schedules.last() shouldBe
+                (LocalDateTime.of(2027, 1, 15, 14, 0) to LocalDateTime.of(2027, 1, 15, 16, 0))
+        }
+
+        "종료일이 며칠 뒤이고 종료 시각이 시작 시각보다 이르면 다음 날 끝난다" {
+            val (start, end) =
+                policy.adjustTime(
+                    LocalDateTime.of(2026, 12, 25, 14, 0),
+                    LocalDateTime.of(2026, 12, 18, 22, 0),
+                    LocalDateTime.of(2027, 1, 15, 2, 0),
+                    RecurrenceType.WEEKLY,
+                )
+
+            start shouldBe LocalDateTime.of(2026, 12, 25, 22, 0)
+            end shouldBe LocalDateTime.of(2026, 12, 26, 2, 0)
+        }
+
+        "종료일이 며칠 뒤이고 시작과 종료 시각이 같으면 24시간 뒤 끝난다" {
+            val (start, end) =
+                policy.adjustTime(
+                    LocalDateTime.of(2026, 12, 18, 14, 0),
+                    LocalDateTime.of(2026, 12, 18, 14, 0),
+                    LocalDateTime.of(2027, 1, 15, 14, 0),
+                    RecurrenceType.WEEKLY,
+                )
+
+            end shouldBe start.plusDays(1)
+        }
+
+        "기간이 반복 주기보다 짧으면 1박 2일 회차도 그대로 유지한다" {
+            val start = LocalDateTime.of(2026, 12, 18, 10, 0)
+            val end = LocalDateTime.of(2026, 12, 19, 16, 0)
+
+            listOf(RecurrenceType.WEEKLY, RecurrenceType.MONTHLY).forEach { type ->
+                policy.adjustTime(start, start, end, type) shouldBe (start to end)
+            }
+            policy.adjustTime(start, start, end, RecurrenceType.DAILY).second shouldBe
+                LocalDateTime.of(2026, 12, 18, 16, 0)
+        }
+
+        "기간이 반복 주기와 같아지는 순간부터 종료일을 무시한다" {
+            val start = LocalDateTime.of(2026, 12, 18, 14, 0)
+
+            listOf(
+                RecurrenceType.WEEKLY to start.plusWeeks(1),
+                RecurrenceType.MONTHLY to start.plusMonths(1),
+            ).forEach { (type, nextStart) ->
+                policy.adjustTime(start, start, nextStart.minusMinutes(1), type).second shouldBe
+                    nextStart.minusMinutes(1)
+                policy.adjustTime(start, start, nextStart.plusHours(2), type).second shouldBe start.plusHours(2)
+            }
+        }
+
         // === 경계 조건 ===
 
         "종료일이 시작일보다 이전이면 빈 리스트를 반환한다" {
