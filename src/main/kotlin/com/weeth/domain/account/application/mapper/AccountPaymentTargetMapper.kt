@@ -41,7 +41,7 @@ class AccountPaymentTargetMapper(
             department = clubMember.user.department,
             memberRole = clubMember.memberRole,
             memberStatus = clubMember.memberStatus,
-            profileImageUrl = resolveClubImage(clubMember.profileImageStorageKey),
+            profileImageUrl = resolveClubImage(clubMember.currentProfileImageStorageKey()),
         )
 
     private fun resolveClubImage(storageKey: String?): String? = storageKey?.let { fileAccessUrlPort.resolve(it) }

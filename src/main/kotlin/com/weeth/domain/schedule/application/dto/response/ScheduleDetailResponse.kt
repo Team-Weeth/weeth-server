@@ -21,7 +21,11 @@ data class ScheduleDetailResponse(
     val start: LocalDateTime,
     @field:Schema(description = "종료 시간")
     val end: LocalDateTime,
-    @field:Schema(description = "생성자 이름", example = "홍길동")
+    @field:Schema(
+        description = "생성자 이름. 탈퇴했거나 멤버 기록이 없으면 '탈퇴한 사용자', 생성자 정보가 없으면 null",
+        example = "홍길동",
+        nullable = true,
+    )
     val creatorName: String?,
     @field:Schema(
         description = "생성자의 동아리 멤버 ID (멤버 상세 조회 시 사용). 활동 중인 멤버가 아니거나 멤버 기록이 없으면 null",

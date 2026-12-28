@@ -51,7 +51,7 @@ class GetScheduleQueryService(
 
         if (event.club.id != clubId) throw EventNotFoundException()
 
-        return eventMapper.toResponse(event)
+        return eventMapper.toResponse(event, findCreatorMember(clubId, event.user))
     }
 
     fun findMonthly(
@@ -90,7 +90,7 @@ class GetScheduleQueryService(
             } else {
                 eventRepository.findByClubIdAndDateRange(clubId, start, end)
             }
-        return events.map { eventMapper.toResponse(it) }
+        return events.map { eventMapper.toAdminResponse(it) }
     }
 
     fun findDetail(

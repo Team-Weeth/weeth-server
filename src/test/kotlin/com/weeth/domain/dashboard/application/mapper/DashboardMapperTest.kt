@@ -92,7 +92,7 @@ class DashboardMapperTest :
                 every { leftMember.id } returns 60L
                 every { leftMember.memberRole } returns MemberRole.USER
                 every { leftMember.memberStatus } returns MemberStatus.LEFT
-                every { leftMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/leak.png"
+                every { leftMember.currentProfileImageStorageKey() } returns "CLUB_MEMBER_PROFILE/leak.png"
                 every { leftMember.userProfile } returns null
                 every { leftMember.user } returns leftUser
 
@@ -139,7 +139,7 @@ class DashboardMapperTest :
                 every { activeMember.id } returns 61L
                 every { activeMember.memberRole } returns MemberRole.USER
                 every { activeMember.memberStatus } returns MemberStatus.ACTIVE
-                every { activeMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/legacy.png"
+                every { activeMember.currentProfileImageStorageKey() } returns "USER_PROFILE_IMAGE/dashboard.png"
                 every { activeMember.userProfile } returns userProfile
                 every { activeMember.user } returns user
 

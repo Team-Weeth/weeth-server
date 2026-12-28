@@ -78,9 +78,7 @@ class PenaltyMapper(
         penalties: List<Penalty>,
     ): MemberPenaltyDetailResponse =
         MemberPenaltyDetailResponse(
-            profileImageUrl =
-                (clubMember.userProfile?.profileImageStorageKey ?: clubMember.profileImageStorageKey)
-                    ?.let { fileAccessUrlPort.resolve(it) },
+            profileImageUrl = clubMember.currentProfileImageStorageKey()?.let { fileAccessUrlPort.resolve(it) },
             name = clubMember.user.name,
             cardinals = cardinals.map { it.cardinal.cardinalNumber }.sorted(),
             memberStatus = clubMember.memberStatus,

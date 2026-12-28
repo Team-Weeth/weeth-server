@@ -12,6 +12,7 @@ import com.weeth.domain.schedule.application.dto.response.ScheduleResponse
 import com.weeth.domain.schedule.domain.entity.Event
 import com.weeth.domain.schedule.domain.enums.Type
 import com.weeth.domain.session.domain.entity.Session
+import com.weeth.domain.user.application.dto.response.UserInfo
 import org.springframework.stereotype.Component
 import java.time.LocalDateTime
 
@@ -57,7 +58,7 @@ class ScheduleMapper(
             location = event.location,
             start = event.start,
             end = event.end,
-            creatorName = event.user?.name,
+            creatorName = event.user?.let { UserInfo.publicCreatorName(it, creatorMember) },
             creatorClubMemberId = creatorMember?.let { publicMemberId(it) },
             creatorProfileImageUrl = creatorMember?.let { resolveProfileImage(it) },
             myAttendanceStatus = null,
@@ -82,13 +83,13 @@ class ScheduleMapper(
             location = session.location,
             start = session.start,
             end = session.end,
-            creatorName = session.user?.name,
+            creatorName = session.user?.let { UserInfo.publicCreatorName(it, creatorMember) },
             creatorClubMemberId = creatorMember?.let { publicMemberId(it) },
             creatorProfileImageUrl = creatorMember?.let { resolveProfileImage(it) },
             myAttendanceStatus = myAttendanceStatus,
             attendedAt = attendedAt,
             totalAttendees = attendances.size,
-            attendees = attendances.map { toAttendeeResponse(it, publicMemberId(it.clubMember)) },
+            attendees = attendances.map { toAttendeeResponse(it.clubMember) },
         )
 
     fun toAdminDetailResponse(
@@ -130,31 +131,35 @@ class ScheduleMapper(
             creatorProfileImageUrl = creatorMember?.let { resolveProfileImage(it) },
             code = session.code,
             totalAttendees = attendances.size,
-            attendees = attendances.map { toAttendeeResponse(it, it.clubMember.id) },
+            attendees = attendances.map { toAdminAttendeeResponse(it.clubMember) },
         )
 
-    private fun toAttendeeResponse(
-        attendance: Attendance,
-        clubMemberId: Long?,
-    ): AttendeeResponse =
+    private fun toAttendeeResponse(member: ClubMember): AttendeeResponse =
         AttendeeResponse(
-            clubMemberId = clubMemberId,
-            name = attendance.clubMember.user.name,
-            department = attendance.clubMember.user.department,
-            role = attendance.clubMember.memberRole,
-            profileImageUrl = resolveProfileImage(attendance.clubMember),
+            clubMemberId = publicMemberId(member),
+            name = if (isLeft(member)) UserInfo.ANONYMOUS_USER_NAME else member.user.name,
+            department = member.user.department.takeIf { !isLeft(member) && member.user.studentInfoPublic },
+            role = member.memberRole,
+            profileImageUrl = resolveProfileImage(member),
+        )
+
+    private fun toAdminAttendeeResponse(member: ClubMember): AttendeeResponse =
+        AttendeeResponse(
+            clubMemberId = member.id,
+            name = member.user.name,
+            department = member.user.department,
+            role = member.memberRole,
+            profileImageUrl = resolveProfileImage(member),
         )
 
     // 유저용 멤버 상세는 활동 중인 멤버만 조회되므로, 열 수 없는 멤버의 ID는 내려주지 않는다.
     private fun publicMemberId(member: ClubMember): Long? = member.id.takeIf { member.isActive() }
 
-    // 멀티프로필 도입 이후 사진은 userProfile에 저장되고, ClubMember의 사진은 그 이전 데이터다.
-    // 사진을 지우면 userProfile만 비워지므로, 지운 사진이 다시 보이지 않게 프로필이 없는 멤버만 이전 사진을 쓴다.
     // 탈퇴(LEFT) 멤버의 사진은 게시글·댓글 작성자와 같은 기준으로 노출하지 않는다.
     private fun resolveProfileImage(member: ClubMember): String? {
-        if (member.memberStatus == MemberStatus.LEFT) return null
-        val profile = member.userProfile
-        val storageKey = if (profile != null) profile.profileImageStorageKey else member.profileImageStorageKey
-        return storageKey?.let { fileAccessUrlPort.resolve(it) }
+        if (isLeft(member)) return null
+        return member.currentProfileImageStorageKey()?.let { fileAccessUrlPort.resolve(it) }
     }
+
+    private fun isLeft(member: ClubMember): Boolean = member.memberStatus == MemberStatus.LEFT
 }

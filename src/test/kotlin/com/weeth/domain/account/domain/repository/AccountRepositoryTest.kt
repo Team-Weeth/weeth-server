@@ -1,5 +1,6 @@
 package com.weeth.domain.account.domain.repository
 
+import com.weeth.config.QueryCountUtil
 import com.weeth.config.TestContainersConfig
 import com.weeth.domain.account.domain.entity.Account
 import com.weeth.domain.account.domain.entity.AccountPaymentTarget
@@ -22,6 +23,7 @@ import com.weeth.domain.club.domain.repository.ClubRepository
 import com.weeth.domain.club.fixture.ClubMemberTestFixture
 import com.weeth.domain.club.fixture.ClubTestFixture
 import com.weeth.domain.user.domain.entity.User
+import com.weeth.domain.user.domain.entity.UserProfile
 import com.weeth.domain.user.domain.repository.UserRepository
 import com.weeth.domain.user.fixture.UserTestFixture
 import io.kotest.assertions.throwables.shouldThrow
@@ -452,6 +454,77 @@ class AccountRepositoryTest(
                     )
 
                 result.content.map { it.id } shouldContainExactly listOf(excludedMember.id, noRowMember.id)
+            }
+
+            it("납부 대상과 후보 목록 조회는 멤버 프로필을 추가 쿼리 없이 함께 조회한다") {
+                val club = clubRepository.save(ClubTestFixture.createClub(code = "ACCOUNT-REPO-PROFILE-FETCH"))
+                val cardinal = cardinalRepository.save(Cardinal.create(club = club, cardinalNumber = 6))
+                val account = accountRepository.save(Account.createDraft(club = club, cardinal = 6))
+                val members =
+                    (1..4).map { index ->
+                        createMember(club, "김멤버$index", "account-profile-fetch-$index@test.com").also {
+                            assignCardinal(it, cardinal)
+                        }
+                    }
+                // 대상과 후보에 각각 프로필이 있는 멤버와 없는 멤버를 하나씩 둔다
+                listOf(members[0], members[2]).forEach { member ->
+                    val profile = UserProfile.create(member.user, "프로필", "profile-${member.id}.png")
+                    entityManager.persist(profile)
+                    member.assignProfile(profile)
+                }
+                members.take(2).forEach {
+                    accountPaymentTargetRepository.save(
+                        AccountPaymentTarget.createTargeted(account, it, Money.of(50_000)),
+                    )
+                }
+                entityManager.flush()
+                val pageable = PageRequest.of(0, 10)
+
+                fun verifySingleQuery(
+                    expected: List<ClubMember>,
+                    findMembers: () -> List<ClubMember>,
+                ) {
+                    entityManager.clear()
+                    // 서비스처럼 장부와 동아리를 먼저 읽어 둔 상태에서 목록 조회의 쿼리만 센다
+                    accountRepository
+                        .getReferenceById(account.id)
+                        .club.name
+                    var images = emptyList<Pair<Long, String?>>()
+                    val result =
+                        QueryCountUtil.count(entityManager.entityManager) {
+                            images = findMembers().map { it.id to it.currentProfileImageStorageKey() }
+                        }
+
+                    images shouldContainExactly expected.map { it.id to it.currentProfileImageStorageKey() }
+                    result.queryCount shouldBe 1
+                }
+
+                verifySingleQuery(members.take(2)) {
+                    accountPaymentTargetRepository
+                        .findAllActiveClubMemberTargetsByAccountIdAndTargetStatus(
+                            account.id,
+                            AccountTargetStatus.TARGETED,
+                            null,
+                            pageable,
+                        ).content
+                        .map { it.clubMember }
+                }
+                verifySingleQuery(members.take(2)) {
+                    accountPaymentTargetRepository
+                        .findActiveTargetsByPaymentStatusOrderByUnpaidFirst(account.id, null, null, pageable)
+                        .content
+                        .map { it.clubMember }
+                }
+                verifySingleQuery(members) {
+                    clubMemberRepository
+                        .findActiveByClubIdAndCardinalNumberAndKeyword(club.id, 6, null, pageable)
+                        .content
+                }
+                verifySingleQuery(members.drop(2)) {
+                    clubMemberRepository
+                        .findExcludedPaymentTargetCandidatesByCardinal(club.id, 6, account.id, null, pageable)
+                        .content
+                }
             }
         }
     })

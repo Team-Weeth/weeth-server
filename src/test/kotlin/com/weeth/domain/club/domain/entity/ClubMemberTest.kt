@@ -5,6 +5,7 @@ import com.weeth.domain.club.domain.enums.MemberStatus
 import com.weeth.domain.club.domain.enums.PositionColor
 import com.weeth.domain.club.domain.enums.PrimaryContact
 import com.weeth.domain.club.domain.vo.ClubContact
+import com.weeth.domain.user.domain.entity.UserProfile
 import com.weeth.domain.user.fixture.UserTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
@@ -41,6 +42,29 @@ class ClubMemberTest :
             member.accept()
 
             member.memberStatus shouldBe MemberStatus.ACTIVE
+        }
+
+        "currentProfileImageStorageKey — 프로필이 있으면 프로필 사진을, 없으면 이전 멤버 사진을 쓴다" {
+            val member = ClubMember(club = club, user = user).apply { updateProfileImageUrl("legacy.png") }
+
+            member.currentProfileImageStorageKey() shouldBe "legacy.png"
+
+            val profile = UserProfile.create(user = user, name = "프로필", profileImageStorageKey = "profile.png")
+            member.assignProfile(profile)
+            member.currentProfileImageStorageKey() shouldBe "profile.png"
+        }
+
+        "currentProfileImageStorageKey — 프로필 사진을 지우면 이전 멤버 사진으로 돌아가지 않는다" {
+            val profile = UserProfile.create(user = user, name = "프로필", profileImageStorageKey = "profile.png")
+            val member =
+                ClubMember(club = club, user = user).apply {
+                    updateProfileImageUrl("legacy.png")
+                    assignProfile(profile)
+                }
+
+            profile.removeProfileImage()
+
+            member.currentProfileImageStorageKey() shouldBe null
         }
 
         "ban — 상태를 BANNED로 전환한다" {

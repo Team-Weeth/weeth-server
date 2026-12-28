@@ -105,6 +105,7 @@ interface AccountPaymentTargetRepository : JpaRepository<AccountPaymentTarget, L
         from AccountPaymentTarget target
         join fetch target.clubMember clubMember
         join fetch clubMember.user user
+        left join fetch clubMember.userProfile
         where target.account.id = :accountId
         and target.targetStatus = :targetStatus
         and clubMember.memberStatus = com.weeth.domain.club.domain.enums.MemberStatus.ACTIVE
@@ -139,6 +140,7 @@ interface AccountPaymentTargetRepository : JpaRepository<AccountPaymentTarget, L
         from AccountPaymentTarget target
         join fetch target.clubMember clubMember
         join fetch clubMember.user user
+        left join fetch clubMember.userProfile
         where target.account.id = :accountId
         and target.targetStatus = com.weeth.domain.account.domain.enums.AccountTargetStatus.TARGETED
         and clubMember.memberStatus = com.weeth.domain.club.domain.enums.MemberStatus.ACTIVE

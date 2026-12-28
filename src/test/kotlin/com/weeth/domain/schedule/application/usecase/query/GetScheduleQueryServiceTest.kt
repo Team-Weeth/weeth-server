@@ -174,6 +174,21 @@ class GetScheduleQueryServiceTest :
             }
         }
 
+        describe("findEvent") {
+            it("해당 동아리의 작성자 멤버 기록을 매퍼에 전달한다") {
+                val club = ClubTestFixture.createClub(id = clubId)
+                val creator = UserTestFixture.createActiveUser1(id = 20L)
+                val creatorMember = ClubMemberTestFixture.createActiveMember(id = 5L, club = club, user = creator)
+                val event = ScheduleTestFixture.createEvent(id = 1L, club = club, user = creator)
+                val response = mockk<EventResponse>()
+                every { eventRepository.findByIdOrNull(1L) } returns event
+                every { clubMemberReader.findByClubIdAndUserId(clubId, 20L) } returns creatorMember
+                every { eventMapper.toResponse(event, creatorMember) } returns response
+
+                queryService.findEvent(clubId, userId, 1L) shouldBe response
+            }
+        }
+
         describe("findEventsByAdmin") {
             it("cardinal이 있으면 해당 기수 이벤트만 반환한다") {
                 val event = ScheduleTestFixture.createEvent(id = 1L, cardinal = cardinal)
@@ -181,7 +196,7 @@ class GetScheduleQueryServiceTest :
 
                 every { eventRepository.findByClubIdAndCardinalAndDateRange(clubId, cardinal, start, end) } returns
                     listOf(event)
-                every { eventMapper.toResponse(event) } returns eventResponse
+                every { eventMapper.toAdminResponse(event) } returns eventResponse
 
                 queryService.findEventsByAdmin(clubId, userId, cardinal, start, end) shouldBe listOf(eventResponse)
             }
@@ -193,8 +208,8 @@ class GetScheduleQueryServiceTest :
                 val response2 = mockk<EventResponse>()
 
                 every { eventRepository.findByClubIdAndDateRange(clubId, start, end) } returns listOf(event1, event2)
-                every { eventMapper.toResponse(event1) } returns response1
-                every { eventMapper.toResponse(event2) } returns response2
+                every { eventMapper.toAdminResponse(event1) } returns response1
+                every { eventMapper.toAdminResponse(event2) } returns response2
 
                 queryService.findEventsByAdmin(clubId, userId, null, start, end) shouldBe listOf(response1, response2)
             }

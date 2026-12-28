@@ -10,9 +10,13 @@ data class AttendeeResponse(
         nullable = true,
     )
     val clubMemberId: Long?,
-    @field:Schema(description = "이름", example = "홍길동")
+    @field:Schema(description = "이름. 유저용 응답에서는 탈퇴한 멤버면 '탈퇴한 사용자'", example = "홍길동")
     val name: String,
-    @field:Schema(description = "학과", example = "컴퓨터공학과")
+    @field:Schema(
+        description = "학과. 유저용 응답에서는 학적 정보를 비공개했거나 탈퇴한 멤버면 null",
+        example = "컴퓨터공학과",
+        nullable = true,
+    )
     val department: String?,
     @field:Schema(description = "권한", example = "USER")
     val role: MemberRole,
