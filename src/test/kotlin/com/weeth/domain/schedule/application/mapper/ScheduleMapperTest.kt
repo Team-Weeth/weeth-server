@@ -1,17 +1,41 @@
 package com.weeth.domain.schedule.application.mapper
 
+import com.weeth.domain.attendance.fixture.AttendanceTestFixture
+import com.weeth.domain.club.domain.entity.ClubMember
+import com.weeth.domain.club.fixture.ClubMemberTestFixture
+import com.weeth.domain.club.fixture.ClubTestFixture
 import com.weeth.domain.file.domain.port.FileAccessUrlPort
+import com.weeth.domain.schedule.application.dto.response.ScheduleAttendanceStatus
 import com.weeth.domain.schedule.fixture.ScheduleCalendarTestFixture
 import com.weeth.domain.schedule.fixture.ScheduleTestFixture
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.fixture.SessionTestFixture
+import com.weeth.domain.user.domain.entity.UserProfile
+import com.weeth.domain.user.fixture.UserTestFixture
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import io.mockk.every
 import io.mockk.mockk
+import java.time.LocalDateTime
 
 class ScheduleMapperTest :
     StringSpec({
-        val mapper = ScheduleMapper(mockk<FileAccessUrlPort>())
+        val fileAccessUrlPort = mockk<FileAccessUrlPort>()
+        every { fileAccessUrlPort.resolve(any()) } answers { "https://cdn/${firstArg<String>()}" }
+        val mapper = ScheduleMapper(fileAccessUrlPort)
+
+        val club = ClubTestFixture.createClub(id = 1L)
+
+        fun createMember(
+            legacyImage: String? = null,
+            profileImage: String? = null,
+        ): ClubMember {
+            val user = UserTestFixture.createActiveUser1(id = 10L)
+            return ClubMemberTestFixture.createActiveMember(id = 5L, club = club, user = user).apply {
+                updateProfileImageUrl(legacyImage)
+                assignProfile(UserProfile.create(user = user, name = "프로필", profileImageStorageKey = profileImage))
+            }
+        }
 
         "정기모임 일정 응답에는 세션 상태가 담긴다" {
             val session = SessionTestFixture.createSession(status = SessionStatus.CLOSED)
@@ -30,14 +54,102 @@ class ScheduleMapperTest :
                 )
 
             mapper.toResponse(event).calendarId shouldBe 115L
-            mapper.toDetailResponse(event).calendarId shouldBe 115L
-            mapper.toAdminDetailResponse(event).calendarId shouldBe 115L
+            mapper.toDetailResponse(event, null).calendarId shouldBe 115L
+            mapper.toAdminDetailResponse(event, null).calendarId shouldBe 115L
         }
 
         "정기모임 일정 응답에는 세션 캘린더 ID가 담긴다" {
             val session = SessionTestFixture.createSession(calendarId = 102L)
 
             mapper.toResponse(session).calendarId shouldBe 102L
-            mapper.toAdminDetailResponse(session, emptyList()).calendarId shouldBe 102L
+            mapper.toAdminDetailResponse(session, null, emptyList()).calendarId shouldBe 102L
+        }
+
+        "주최자의 멤버 ID와 프로필 사진이 일반 일정·정기모임 상세에 담긴다" {
+            val member = createMember(profileImage = "profile.png")
+            val event = ScheduleTestFixture.createEvent(user = member.user)
+            val session = SessionTestFixture.createSession(user = member.user)
+
+            val details =
+                listOf(
+                    mapper.toDetailResponse(event, member),
+                    mapper.toDetailResponse(session, member, emptyList(), ScheduleAttendanceStatus.UPCOMING, null),
+                )
+            val adminDetails =
+                listOf(
+                    mapper.toAdminDetailResponse(event, member),
+                    mapper.toAdminDetailResponse(session, member, emptyList()),
+                )
+
+            details.map { it.creatorProfileImageUrl }.distinct() shouldBe listOf("https://cdn/profile.png")
+            details.map { it.creatorClubMemberId }.distinct() shouldBe listOf(5L)
+            adminDetails.map { it.creatorProfileImageUrl }.distinct() shouldBe listOf("https://cdn/profile.png")
+            adminDetails.map { it.creatorClubMemberId }.distinct() shouldBe listOf(5L)
+        }
+
+        "주최자의 멤버 기록이 없으면 이름만 담고 멤버 ID와 사진은 null이다" {
+            val event = ScheduleTestFixture.createEvent(user = UserTestFixture.createActiveUser1(id = 10L))
+
+            val response = mapper.toAdminDetailResponse(event, null)
+
+            response.creatorName shouldBe "적순"
+            response.creatorClubMemberId shouldBe null
+            response.creatorProfileImageUrl shouldBe null
+            mapper.toDetailResponse(event, null).creatorProfileImageUrl shouldBe null
+        }
+
+        "탈퇴한 주최자는 멤버 ID만 담고 사진은 null이다" {
+            val member = createMember(profileImage = "profile.png").apply { leave(LocalDateTime.now()) }
+
+            val response = mapper.toAdminDetailResponse(ScheduleTestFixture.createEvent(user = member.user), member)
+
+            response.creatorClubMemberId shouldBe 5L
+            response.creatorProfileImageUrl shouldBe null
+        }
+
+        "활동 중이 아닌 멤버의 ID는 유저 응답에서 null이고 어드민 응답에는 담긴다" {
+            val left = createMember().apply { leave(LocalDateTime.now()) }
+            val banned = createMember().apply { ban() }
+            val session = SessionTestFixture.createSession(club = club, user = left.user)
+
+            listOf(left, banned).forEach { member ->
+                val event = ScheduleTestFixture.createEvent(user = member.user)
+                val attendances = listOf(AttendanceTestFixture.createAttendance(session, member))
+                val detail =
+                    mapper.toDetailResponse(session, member, attendances, ScheduleAttendanceStatus.UPCOMING, null)
+                val adminDetail = mapper.toAdminDetailResponse(session, member, attendances)
+
+                mapper.toDetailResponse(event, member).creatorClubMemberId shouldBe null
+                detail.creatorClubMemberId shouldBe null
+                detail.attendees?.map { it.clubMemberId } shouldBe listOf(null)
+                adminDetail.creatorClubMemberId shouldBe 5L
+                adminDetail.attendees?.map { it.clubMemberId } shouldBe listOf(5L)
+            }
+        }
+
+        "활동 중인 참석자의 멤버 ID는 유저 응답에 담긴다" {
+            val session = SessionTestFixture.createSession(club = club)
+            val attendances = listOf(AttendanceTestFixture.createAttendance(session, createMember()))
+
+            mapper
+                .toDetailResponse(session, null, attendances, ScheduleAttendanceStatus.UPCOMING, null)
+                .attendees
+                ?.map { it.clubMemberId } shouldBe listOf(5L)
+        }
+
+        "참석자 사진은 멀티프로필을 우선하고, 없으면 기존 멤버 사진, 둘 다 없으면 null이다" {
+            val session = SessionTestFixture.createSession(club = club)
+            val attendances =
+                listOf(
+                    createMember(legacyImage = "legacy.png", profileImage = "profile.png"),
+                    createMember(legacyImage = "legacy.png"),
+                    createMember(),
+                ).map { AttendanceTestFixture.createAttendance(session, it) }
+
+            val attendees = mapper.toAdminDetailResponse(session, null, attendances).attendees.orEmpty()
+
+            attendees.map { it.profileImageUrl } shouldBe
+                listOf("https://cdn/profile.png", "https://cdn/legacy.png", null)
+            attendees.map { it.clubMemberId } shouldBe listOf(5L, 5L, 5L)
         }
     })

@@ -1,6 +1,8 @@
 package com.weeth.domain.schedule.application.mapper
 
 import com.weeth.domain.attendance.domain.entity.Attendance
+import com.weeth.domain.club.domain.entity.ClubMember
+import com.weeth.domain.club.domain.enums.MemberStatus
 import com.weeth.domain.file.domain.port.FileAccessUrlPort
 import com.weeth.domain.schedule.application.dto.response.AdminScheduleDetailResponse
 import com.weeth.domain.schedule.application.dto.response.AttendeeResponse
@@ -42,7 +44,10 @@ class ScheduleMapper(
             sessionStatus = session.status,
         )
 
-    fun toDetailResponse(event: Event): ScheduleDetailResponse =
+    fun toDetailResponse(
+        event: Event,
+        creatorMember: ClubMember?,
+    ): ScheduleDetailResponse =
         ScheduleDetailResponse(
             id = event.id,
             type = Type.EVENT,
@@ -53,6 +58,8 @@ class ScheduleMapper(
             start = event.start,
             end = event.end,
             creatorName = event.user?.name,
+            creatorClubMemberId = creatorMember?.let { publicMemberId(it) },
+            creatorProfileImageUrl = creatorMember?.let { resolveProfileImage(it) },
             myAttendanceStatus = null,
             attendedAt = null,
             totalAttendees = null,
@@ -61,6 +68,7 @@ class ScheduleMapper(
 
     fun toDetailResponse(
         session: Session,
+        creatorMember: ClubMember?,
         attendances: List<Attendance>,
         myAttendanceStatus: ScheduleAttendanceStatus,
         attendedAt: LocalDateTime?,
@@ -75,13 +83,18 @@ class ScheduleMapper(
             start = session.start,
             end = session.end,
             creatorName = session.user?.name,
+            creatorClubMemberId = creatorMember?.let { publicMemberId(it) },
+            creatorProfileImageUrl = creatorMember?.let { resolveProfileImage(it) },
             myAttendanceStatus = myAttendanceStatus,
             attendedAt = attendedAt,
             totalAttendees = attendances.size,
-            attendees = attendances.map { toAttendeeResponse(it) },
+            attendees = attendances.map { toAttendeeResponse(it, publicMemberId(it.clubMember)) },
         )
 
-    fun toAdminDetailResponse(event: Event): AdminScheduleDetailResponse =
+    fun toAdminDetailResponse(
+        event: Event,
+        creatorMember: ClubMember?,
+    ): AdminScheduleDetailResponse =
         AdminScheduleDetailResponse(
             id = event.id,
             type = Type.EVENT,
@@ -93,10 +106,13 @@ class ScheduleMapper(
             start = event.start,
             end = event.end,
             creatorName = event.user?.name,
+            creatorClubMemberId = creatorMember?.id,
+            creatorProfileImageUrl = creatorMember?.let { resolveProfileImage(it) },
         )
 
     fun toAdminDetailResponse(
         session: Session,
+        creatorMember: ClubMember?,
         attendances: List<Attendance>,
     ): AdminScheduleDetailResponse =
         AdminScheduleDetailResponse(
@@ -110,16 +126,33 @@ class ScheduleMapper(
             start = session.start,
             end = session.end,
             creatorName = session.user?.name,
+            creatorClubMemberId = creatorMember?.id,
+            creatorProfileImageUrl = creatorMember?.let { resolveProfileImage(it) },
             code = session.code,
             totalAttendees = attendances.size,
-            attendees = attendances.map { toAttendeeResponse(it) },
+            attendees = attendances.map { toAttendeeResponse(it, it.clubMember.id) },
         )
 
-    private fun toAttendeeResponse(attendance: Attendance): AttendeeResponse =
+    private fun toAttendeeResponse(
+        attendance: Attendance,
+        clubMemberId: Long?,
+    ): AttendeeResponse =
         AttendeeResponse(
+            clubMemberId = clubMemberId,
             name = attendance.clubMember.user.name,
             department = attendance.clubMember.user.department,
             role = attendance.clubMember.memberRole,
-            profileImageUrl = attendance.clubMember.profileImageStorageKey?.let { fileAccessUrlPort.resolve(it) },
+            profileImageUrl = resolveProfileImage(attendance.clubMember),
         )
+
+    // 유저용 멤버 상세는 활동 중인 멤버만 조회되므로, 열 수 없는 멤버의 ID는 내려주지 않는다.
+    private fun publicMemberId(member: ClubMember): Long? = member.id.takeIf { member.isActive() }
+
+    // 멀티프로필 도입 이후 사진은 userProfile에 저장되고, ClubMember의 사진은 그 이전 데이터라 fallback으로만 사용한다.
+    // 탈퇴(LEFT) 멤버의 사진은 게시글·댓글 작성자와 같은 기준으로 노출하지 않는다.
+    private fun resolveProfileImage(member: ClubMember): String? {
+        if (member.memberStatus == MemberStatus.LEFT) return null
+        val storageKey = member.userProfile?.profileImageStorageKey ?: member.profileImageStorageKey
+        return storageKey?.let { fileAccessUrlPort.resolve(it) }
+    }
 }

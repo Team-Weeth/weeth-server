@@ -1,5 +1,6 @@
 package com.weeth.domain.attendance.domain.repository
 
+import com.weeth.config.QueryCountUtil
 import com.weeth.config.TestContainersConfig
 import com.weeth.domain.attendance.domain.entity.Attendance
 import com.weeth.domain.club.domain.entity.ClubMember
@@ -11,12 +12,15 @@ import com.weeth.domain.session.domain.entity.Session
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.domain.repository.SessionRepository
 import com.weeth.domain.user.domain.entity.User
+import com.weeth.domain.user.domain.entity.UserProfile
+import com.weeth.domain.user.domain.repository.UserProfileRepository
 import com.weeth.domain.user.domain.repository.UserRepository
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import jakarta.persistence.EntityManager
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.context.annotation.Import
@@ -31,6 +35,8 @@ class AttendanceRepositoryTest(
     private val userRepository: UserRepository,
     private val clubRepository: ClubRepository,
     private val clubMemberRepository: ClubMemberRepository,
+    private val userProfileRepository: UserProfileRepository,
+    private val entityManager: EntityManager,
 ) : DescribeSpec({
 
         lateinit var session: Session
@@ -107,6 +113,36 @@ class AttendanceRepositoryTest(
 
                 attendances shouldHaveSize 2
                 attendances.map { it.clubMember.user.name } shouldContainExactlyInAnyOrder listOf("이지훈", "이강혁")
+            }
+        }
+
+        describe("findAllBySession") {
+            it("참석자의 사용 중인 프로필을 추가 쿼리 없이 함께 조회하고, 프로필이 없는 참석자도 포함한다") {
+                val profile =
+                    userProfileRepository.save(
+                        UserProfile.create(
+                            user = activeUser1,
+                            name = "프로필",
+                            profileImageStorageKey = "USER_PROFILE_IMAGE/profile.png",
+                        ),
+                    )
+                activeMember1.assignProfile(profile)
+                entityManager.flush()
+                entityManager.clear()
+                // 일정 상세 조회처럼 정기모임과 동아리를 먼저 읽어 둔 상태에서 출석 조회의 쿼리만 센다
+                val loadedSession = sessionRepository.getById(session.id).also { it.club.name }
+
+                var images = emptyList<String?>()
+                val result =
+                    QueryCountUtil.count(entityManager) {
+                        images =
+                            attendanceRepository
+                                .findAllBySession(loadedSession)
+                                .map { it.clubMember.userProfile?.profileImageStorageKey }
+                    }
+
+                images shouldContainExactlyInAnyOrder listOf("USER_PROFILE_IMAGE/profile.png", null)
+                result.queryCount shouldBe 1
             }
         }
 

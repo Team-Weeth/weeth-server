@@ -3,6 +3,7 @@ package com.weeth.domain.schedule.application.usecase.query
 import com.weeth.domain.attendance.domain.repository.AttendanceReader
 import com.weeth.domain.attendance.fixture.AttendanceTestFixture
 import com.weeth.domain.club.application.exception.NotClubAdminException
+import com.weeth.domain.club.domain.repository.ClubMemberReader
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.club.fixture.ClubMemberTestFixture
@@ -23,6 +24,7 @@ import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.domain.repository.SessionReader
 import com.weeth.domain.session.fixture.SessionTestFixture
+import com.weeth.domain.user.fixture.UserTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -38,6 +40,7 @@ class GetScheduleQueryServiceTest :
         val eventRepository = mockk<EventRepository>()
         val sessionReader = mockk<SessionReader>()
         val attendanceReader = mockk<AttendanceReader>()
+        val clubMemberReader = mockk<ClubMemberReader>()
         val clubMemberPolicy = mockk<ClubMemberPolicy>(relaxed = true)
         val clubPermissionPolicy = mockk<ClubPermissionPolicy>(relaxed = true)
         val scheduleMapper = mockk<ScheduleMapper>()
@@ -47,6 +50,7 @@ class GetScheduleQueryServiceTest :
                 eventRepository,
                 sessionReader,
                 attendanceReader,
+                clubMemberReader,
                 clubMemberPolicy,
                 clubPermissionPolicy,
                 scheduleMapper,
@@ -60,7 +64,7 @@ class GetScheduleQueryServiceTest :
         val end = LocalDateTime.of(2026, 12, 31, 23, 59, 59)
 
         beforeTest {
-            clearMocks(eventRepository, sessionReader, attendanceReader, scheduleMapper)
+            clearMocks(eventRepository, sessionReader, attendanceReader, clubMemberReader, scheduleMapper)
         }
 
         describe("findMonthly") {
@@ -317,7 +321,7 @@ class GetScheduleQueryServiceTest :
                 val mockResponse = mockk<AdminScheduleDetailResponse>()
 
                 every { eventRepository.findByIdOrNull(1L) } returns event
-                every { scheduleMapper.toAdminDetailResponse(event) } returns mockResponse
+                every { scheduleMapper.toAdminDetailResponse(event, null) } returns mockResponse
 
                 queryService.findDetailByAdmin(clubId, userId, 1L, Type.EVENT) shouldBe mockResponse
                 verify { clubPermissionPolicy.requireAdmin(clubId, userId) }
@@ -349,10 +353,10 @@ class GetScheduleQueryServiceTest :
 
                 every { sessionReader.getById(1L) } returns session
                 every { attendanceReader.findAllBySession(session) } returns listOf(attended, absent, pending)
-                every { scheduleMapper.toAdminDetailResponse(session, listOf(attended)) } returns mockResponse
+                every { scheduleMapper.toAdminDetailResponse(session, null, listOf(attended)) } returns mockResponse
 
                 queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION) shouldBe mockResponse
-                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, listOf(attended)) }
+                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, null, listOf(attended)) }
             }
 
             it("출석 체크 전(시작 10분 전 이전) 세션이면 참석 예정자(PENDING)만 매퍼에 전달하고 결석은 제외한다") {
@@ -372,10 +376,10 @@ class GetScheduleQueryServiceTest :
 
                 every { sessionReader.getById(1L) } returns session
                 every { attendanceReader.findAllBySession(session) } returns listOf(pending, absent)
-                every { scheduleMapper.toAdminDetailResponse(session, listOf(pending)) } returns mockResponse
+                every { scheduleMapper.toAdminDetailResponse(session, null, listOf(pending)) } returns mockResponse
 
                 queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION) shouldBe mockResponse
-                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, listOf(pending)) }
+                verify(exactly = 1) { scheduleMapper.toAdminDetailResponse(session, null, listOf(pending)) }
             }
 
             it("정기모임이 다른 클럽 소속이면 SessionNotFoundException을 던진다") {
@@ -390,6 +394,53 @@ class GetScheduleQueryServiceTest :
             }
         }
 
+        describe("주최자 멤버 조회") {
+            val club = ClubTestFixture.createClub(id = clubId)
+            val creator = UserTestFixture.createActiveUser1(id = 20L)
+            val creatorMember = ClubMemberTestFixture.createActiveMember(id = 5L, club = club, user = creator)
+            val event = ScheduleTestFixture.createEvent(id = 1L, club = club, user = creator)
+            val session = SessionTestFixture.createSession(id = 1L, club = club, user = creator)
+
+            it("EVENT는 해당 동아리의 주최자 멤버 기록을 매퍼에 전달한다") {
+                val response = mockk<ScheduleDetailResponse>()
+                val adminResponse = mockk<AdminScheduleDetailResponse>()
+                every { eventRepository.findByIdOrNull(1L) } returns event
+                every { clubMemberReader.findByClubIdAndUserId(clubId, 20L) } returns creatorMember
+                every { scheduleMapper.toDetailResponse(event, creatorMember) } returns response
+                every { scheduleMapper.toAdminDetailResponse(event, creatorMember) } returns adminResponse
+
+                queryService.findDetail(clubId, userId, 1L, Type.EVENT) shouldBe response
+                queryService.findDetailByAdmin(clubId, userId, 1L, Type.EVENT) shouldBe adminResponse
+            }
+
+            it("SESSION은 해당 동아리의 주최자 멤버 기록을 매퍼에 전달한다") {
+                val response = mockk<ScheduleDetailResponse>()
+                val adminResponse = mockk<AdminScheduleDetailResponse>()
+                every { sessionReader.getById(1L) } returns session
+                every { attendanceReader.findAllBySession(session) } returns emptyList()
+                every { attendanceReader.findBySessionAndUserId(session, userId) } returns null
+                every { clubMemberReader.findByClubIdAndUserId(clubId, 20L) } returns creatorMember
+                every {
+                    scheduleMapper.toDetailResponse(session, creatorMember, emptyList(), any(), any())
+                } returns response
+                every {
+                    scheduleMapper.toAdminDetailResponse(session, creatorMember, emptyList())
+                } returns adminResponse
+
+                queryService.findDetail(clubId, userId, 1L, Type.SESSION) shouldBe response
+                queryService.findDetailByAdmin(clubId, userId, 1L, Type.SESSION) shouldBe adminResponse
+            }
+
+            it("주최자의 멤버 기록이 없어도 조회에 성공한다") {
+                val adminResponse = mockk<AdminScheduleDetailResponse>()
+                every { eventRepository.findByIdOrNull(1L) } returns event
+                every { clubMemberReader.findByClubIdAndUserId(clubId, 20L) } returns null
+                every { scheduleMapper.toAdminDetailResponse(event, null) } returns adminResponse
+
+                queryService.findDetailByAdmin(clubId, userId, 1L, Type.EVENT) shouldBe adminResponse
+            }
+        }
+
         describe("findDetail") {
             val club = ClubTestFixture.createClub(id = clubId)
             val member = ClubMemberTestFixture.createActiveMember(club = club)
@@ -400,7 +451,7 @@ class GetScheduleQueryServiceTest :
                     val mockResponse = mockk<ScheduleDetailResponse>()
 
                     every { eventRepository.findByIdOrNull(1L) } returns event
-                    every { scheduleMapper.toDetailResponse(event) } returns mockResponse
+                    every { scheduleMapper.toDetailResponse(event, null) } returns mockResponse
 
                     queryService.findDetail(clubId, userId, 1L, Type.EVENT) shouldBe mockResponse
                 }
@@ -435,13 +486,14 @@ class GetScheduleQueryServiceTest :
                     every { sessionReader.getById(1L) } returns session
                     every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
                     every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
-                    every { scheduleMapper.toDetailResponse(session, listOf(attendance), any(), any()) } returns
+                    every { scheduleMapper.toDetailResponse(session, null, listOf(attendance), any(), any()) } returns
                         mockResponse
 
                     queryService.findDetail(clubId, userId, 1L, Type.SESSION) shouldBe mockResponse
                     verify {
                         scheduleMapper.toDetailResponse(
                             session,
+                            null,
                             listOf(attendance),
                             ScheduleAttendanceStatus.COMPLETED,
                             attendance.modifiedAt,
@@ -457,12 +509,13 @@ class GetScheduleQueryServiceTest :
                     every { sessionReader.getById(1L) } returns session
                     every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
                     every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
-                    every { scheduleMapper.toDetailResponse(session, emptyList(), any(), any()) } returns mockk()
+                    every { scheduleMapper.toDetailResponse(session, null, emptyList(), any(), any()) } returns mockk()
 
                     queryService.findDetail(clubId, userId, 1L, Type.SESSION)
                     verify {
                         scheduleMapper.toDetailResponse(
                             session,
+                            null,
                             emptyList(),
                             ScheduleAttendanceStatus.ABSENT,
                             null,
@@ -483,12 +536,14 @@ class GetScheduleQueryServiceTest :
                     every { sessionReader.getById(1L) } returns session
                     every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
                     every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
-                    every { scheduleMapper.toDetailResponse(session, listOf(attendance), any(), any()) } returns mockk()
+                    every { scheduleMapper.toDetailResponse(session, null, listOf(attendance), any(), any()) } returns
+                        mockk()
 
                     queryService.findDetail(clubId, userId, 1L, Type.SESSION)
                     verify {
                         scheduleMapper.toDetailResponse(
                             session,
+                            null,
                             listOf(attendance),
                             ScheduleAttendanceStatus.UPCOMING,
                             null,
@@ -510,12 +565,13 @@ class GetScheduleQueryServiceTest :
                     every { sessionReader.getById(1L) } returns session
                     every { attendanceReader.findAllBySession(session) } returns listOf(attendance)
                     every { attendanceReader.findBySessionAndUserId(session, userId) } returns attendance
-                    every { scheduleMapper.toDetailResponse(session, emptyList(), any(), any()) } returns mockk()
+                    every { scheduleMapper.toDetailResponse(session, null, emptyList(), any(), any()) } returns mockk()
 
                     queryService.findDetail(clubId, userId, 1L, Type.SESSION)
                     verify {
                         scheduleMapper.toDetailResponse(
                             session,
+                            null,
                             emptyList(),
                             ScheduleAttendanceStatus.OPEN,
                             null,

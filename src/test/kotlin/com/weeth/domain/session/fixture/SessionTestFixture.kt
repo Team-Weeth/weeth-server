@@ -6,6 +6,7 @@ import com.weeth.domain.session.domain.entity.Session
 import com.weeth.domain.session.domain.entity.SessionGroup
 import com.weeth.domain.session.domain.enums.RecurrenceType
 import com.weeth.domain.session.domain.enums.SessionStatus
+import com.weeth.domain.user.domain.entity.User
 import org.springframework.test.util.ReflectionTestUtils
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -27,6 +28,7 @@ object SessionTestFixture {
         end: LocalDateTime = LocalDateTime.of(2026, 3, 1, 12, 0),
         sessionGroup: SessionGroup? = null,
         calendarId: Long = SESSION_CALENDAR_ID,
+        user: User? = null,
     ): Session {
         val session =
             Session(
@@ -41,6 +43,7 @@ object SessionTestFixture {
                 end = end,
                 sessionGroup = sessionGroup,
                 calendarId = calendarId,
+                user = user,
             )
         if (id != 0L) ReflectionTestUtils.setField(session, "id", id)
         return session

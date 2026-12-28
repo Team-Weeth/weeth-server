@@ -3,6 +3,8 @@ package com.weeth.domain.schedule.application.usecase.query
 import com.weeth.domain.attendance.domain.entity.Attendance
 import com.weeth.domain.attendance.domain.enums.AttendanceStatus
 import com.weeth.domain.attendance.domain.repository.AttendanceReader
+import com.weeth.domain.club.domain.entity.ClubMember
+import com.weeth.domain.club.domain.repository.ClubMemberReader
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.schedule.application.dto.response.AdminMonthlyScheduleResponse
@@ -21,6 +23,7 @@ import com.weeth.domain.session.application.exception.SessionNotFoundException
 import com.weeth.domain.session.domain.entity.Session
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.domain.repository.SessionReader
+import com.weeth.domain.user.domain.entity.User
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -32,6 +35,7 @@ class GetScheduleQueryService(
     private val eventRepository: EventRepository,
     private val sessionReader: SessionReader,
     private val attendanceReader: AttendanceReader,
+    private val clubMemberReader: ClubMemberReader,
     private val clubMemberPolicy: ClubMemberPolicy,
     private val clubPermissionPolicy: ClubPermissionPolicy,
     private val scheduleMapper: ScheduleMapper,
@@ -100,7 +104,7 @@ class GetScheduleQueryService(
             Type.EVENT -> {
                 val event = eventRepository.findByIdOrNull(id) ?: throw EventNotFoundException()
                 if (event.club.id != clubId) throw EventNotFoundException()
-                scheduleMapper.toDetailResponse(event)
+                scheduleMapper.toDetailResponse(event, findCreatorMember(clubId, event.user))
             }
 
             Type.SESSION -> {
@@ -111,7 +115,13 @@ class GetScheduleQueryService(
                 val myAttendance = attendanceReader.findBySessionAndUserId(session, userId)
                 val myStatus = deriveAttendanceStatus(myAttendance, session, now)
                 val attendedAt = myAttendance?.modifiedAt?.takeIf { myStatus == ScheduleAttendanceStatus.COMPLETED }
-                scheduleMapper.toDetailResponse(session, attendees, myStatus, attendedAt)
+                scheduleMapper.toDetailResponse(
+                    session,
+                    findCreatorMember(clubId, session.user),
+                    attendees,
+                    myStatus,
+                    attendedAt,
+                )
             }
         }
     }
@@ -160,16 +170,26 @@ class GetScheduleQueryService(
             Type.EVENT -> {
                 val event = eventRepository.findByIdOrNull(id) ?: throw EventNotFoundException()
                 if (event.club.id != clubId) throw EventNotFoundException()
-                scheduleMapper.toAdminDetailResponse(event)
+                scheduleMapper.toAdminDetailResponse(event, findCreatorMember(clubId, event.user))
             }
 
             Type.SESSION -> {
                 val session = sessionReader.getById(id)
                 if (session.club.id != clubId) throw SessionNotFoundException()
-                scheduleMapper.toAdminDetailResponse(session, findAttendees(session, LocalDateTime.now()))
+                scheduleMapper.toAdminDetailResponse(
+                    session,
+                    findCreatorMember(clubId, session.user),
+                    findAttendees(session, LocalDateTime.now()),
+                )
             }
         }
     }
+
+    // 일정은 생성자를 User로만 저장하므로 해당 동아리의 멤버 기록을 따로 찾는다. 탈퇴·추방 멤버도 포함한다
+    private fun findCreatorMember(
+        clubId: Long,
+        creator: User?,
+    ): ClubMember? = creator?.let { clubMemberReader.findByClubIdAndUserId(clubId, it.id) }
 
     // 한 요청 안에서 참석자 목록과 내 출석 상태가 같은 시점을 기준으로 판단되도록 now를 주입받는다
     private fun findAttendees(

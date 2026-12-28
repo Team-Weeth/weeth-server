@@ -23,6 +23,18 @@ data class ScheduleDetailResponse(
     val end: LocalDateTime,
     @field:Schema(description = "생성자 이름", example = "홍길동")
     val creatorName: String?,
+    @field:Schema(
+        description = "생성자의 동아리 멤버 ID (멤버 상세 조회 시 사용). 활동 중인 멤버가 아니거나 멤버 기록이 없으면 null",
+        example = "1",
+        nullable = true,
+    )
+    val creatorClubMemberId: Long?,
+    @field:Schema(
+        description = "생성자 프로필 이미지 URL (사진 미설정, 탈퇴한 멤버, 멤버 기록이 없는 경우 null)",
+        example = "https://cdn.weeth.com/profile/1.png",
+        nullable = true,
+    )
+    val creatorProfileImageUrl: String?,
     @field:Schema(description = "내 출석 상태 (SESSION만, EVENT는 null)")
     val myAttendanceStatus: ScheduleAttendanceStatus?,
     @field:Schema(description = "출석 완료 시간 (COMPLETED일 때만, 나머지는 null)")
