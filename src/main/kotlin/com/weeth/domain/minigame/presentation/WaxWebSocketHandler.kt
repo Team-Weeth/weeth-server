@@ -16,6 +16,7 @@ import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import net.logstash.logback.argument.StructuredArguments.kv
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.ContextClosedEvent
 import org.springframework.context.event.EventListener
@@ -66,7 +67,29 @@ class WaxWebSocketHandler(
 
         /** 이번 판에서 랭킹에 이미 넘긴 깬 왁스 수. 이보다 늘었을 때만 다시 넘긴다. */
         var recordedWaxes = 0
+
+        /** 이번 판에 입장한 시각. */
+        var enteredAt = 0L
+
+        /** 플레이 로그에 남기는 익명 ID. 같은 기기를 구분할 만큼만 토큰 해시 앞부분을 쓰고, 전체 해시는 남기지 않는다. */
+        val anonymousId: String? get() = rankingKey?.take(ANONYMOUS_ID_LENGTH)
     }
+
+    private enum class LeaveReason { CLOSED, IDLE, RESTART }
+
+    private class PlayLog(
+        val anonymousId: String?,
+        val playMs: Long,
+        val brokenWaxes: Int,
+        val reason: LeaveReason,
+    )
+
+    /** 한 판이 끝났을 때 lock 밖에서 처리할 일. */
+    private class Departure(
+        val play: PlayLog,
+        /** 아직 랭킹에 넘기지 않은 기록. 없으면 null. */
+        val score: WaxScore?,
+    )
 
     private val lock = Any()
     private val worlds = linkedMapOf<String, WaxWorld>()
@@ -183,6 +206,7 @@ class WaxWebSocketHandler(
             return
         }
         val now = System.currentTimeMillis()
+        var joined: Connection? = null
         try {
             val json = mapper.readTree(message.payload)
             val response =
@@ -195,8 +219,10 @@ class WaxWebSocketHandler(
                     require(++connection.messages <= MAX_MESSAGES_PER_SECOND) { "입력이 너무 빨라요." }
                     connection.lastSeen = now
                     if (json.path("type").asText() != "heartbeat") connection.lastActiveAt = now
-                    process(connection, json, now)
+                    // 응답이 있는 명령은 입장(join)뿐이다. 로그는 lock 밖에서 남긴다.
+                    process(connection, json, now)?.also { joined = connection }
                 }
+            joined?.let(::logJoin)
             if (response != null) send(session.id, mapper.writeValueAsString(response))
         } catch (error: Exception) {
             if (error is WaxRejection) countRejection(error)
@@ -228,6 +254,7 @@ class WaxWebSocketHandler(
             val welcome = world.join(playerId, name)
             connection.world = world
             connection.playerId = playerId
+            connection.enteredAt = now
             // 토큰이 없거나 형식이 틀려도 게임은 할 수 있게 하고, 랭킹 기록만 건너뛴다.
             connection.rankingKey =
                 WaxPlayerToken.parseOrNull(json.path("token").takeIf { it.isTextual }?.asText())?.hash()
@@ -356,7 +383,7 @@ class WaxWebSocketHandler(
         // 클라이언트는 idle 공지를 받으면 자동 재접속하지 않고 다시 입장 버튼을 보여준다.
         idle.forEach { socket ->
             runCatching { socket.sendMessage(TextMessage(IDLE_NOTICE)) }
-            disconnect(socket.id)
+            disconnect(socket.id, LeaveReason.IDLE)
             runCatching { socket.close(CloseStatus.NORMAL) }
         }
     }
@@ -401,22 +428,59 @@ class WaxWebSocketHandler(
         runCatching { session.close(CloseStatus.SERVER_ERROR) }
     }
 
-    private fun disconnect(id: String) {
-        val score =
+    private fun disconnect(
+        id: String,
+        reason: LeaveReason = LeaveReason.CLOSED,
+    ) {
+        val departure =
             synchronized(lock) {
                 val connection = connections.remove(id) ?: return
-                scoreOf(connection, Instant.now())
+                depart(connection, Instant.now(), reason)
             }
-        score?.let(::submit)
+        departure?.let(::finish)
     }
 
-    /** 월드에서 내보내고, 아직 랭킹에 넘기지 않은 기록이 있으면 돌려준다. lock 안에서 부른다. */
-    private fun scoreOf(
+    /** 월드에서 내보내고 남길 기록을 돌려준다. 입장하지 않은 연결이면 null. lock 안에서 부른다. */
+    private fun depart(
         connection: Connection,
         now: Instant,
-    ): WaxScore? {
+        reason: LeaveReason,
+    ): Departure? {
         val result = connection.world?.leave(connection.playerId) ?: return null
-        return newRecord(connection, result, now)
+        val playMs = (now.toEpochMilli() - connection.enteredAt).coerceAtLeast(0)
+        return Departure(
+            PlayLog(connection.anonymousId, playMs, result.brokenWaxes, reason),
+            newRecord(connection, result, now),
+        )
+    }
+
+    private fun finish(departure: Departure) {
+        logLeave(departure.play)
+        departure.score?.let(::submit)
+    }
+
+    // 필드 이름은 Grafana 대시보드(infra/prod/monitoring의 wax-play.json) 쿼리가 쓰므로 함께 바꿔야 한다.
+    private fun logJoin(connection: Connection) {
+        playLog.info(
+            "왁뿌볼 입장",
+            *listOfNotNull(
+                kv("event", "wax_join"),
+                connection.anonymousId?.let { kv("anonymousId", it) },
+            ).toTypedArray(),
+        )
+    }
+
+    private fun logLeave(play: PlayLog) {
+        playLog.info(
+            "왁뿌볼 퇴장",
+            *listOfNotNull(
+                kv("event", "wax_leave"),
+                kv("playMs", play.playMs),
+                kv("brokenWaxes", play.brokenWaxes),
+                kv("reason", play.reason.name.lowercase()),
+                play.anonymousId?.let { kv("anonymousId", it) },
+            ).toTypedArray(),
+        )
     }
 
     /** 게임 중 깬 왁스가 늘었으면 그 기록을 돌려준다. lock 안에서 부른다. */
@@ -488,16 +552,16 @@ class WaxWebSocketHandler(
         scheduler.shutdown()
         if (!scheduler.awaitTermination(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS)) scheduler.shutdownNow()
         val now = Instant.now()
-        val (sockets, scores) =
+        val (sockets, departures) =
             synchronized(lock) {
                 val sockets = connections.values.map { it.socket }
                 // 배포·재시작으로 끊기는 판의 기록도 남긴다.
-                val scores = connections.values.mapNotNull { scoreOf(it, now) }
+                val departures = connections.values.mapNotNull { depart(it, now, LeaveReason.RESTART) }
                 connections.clear()
                 worlds.clear()
-                sockets to scores
+                sockets to departures
             }
-        scores.forEach(::submit)
+        departures.forEach(::finish)
         recorder.shutdown()
         sockets.forEach { socket ->
             runCatching { socket.sendMessage(TextMessage(RESTART_NOTICE)) }
@@ -509,6 +573,10 @@ class WaxWebSocketHandler(
 
     companion object {
         private val log = LoggerFactory.getLogger(WaxWebSocketHandler::class.java)
+
+        /** 입장·퇴장만 남기는 로그. 일반 로그와 섞이지 않게 이름으로 구분한다. */
+        private val playLog = LoggerFactory.getLogger("WAX_PLAY_LOG")
+        private const val ANONYMOUS_ID_LENGTH = 16
         private const val TICK_MS = 50L
         private const val SHUTDOWN_WAIT_MS = 2000L
         private val LIMIT_REJECTION_CODES = setOf("server_full", "too_many_connections", "world_full")
