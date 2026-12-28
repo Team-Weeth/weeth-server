@@ -34,15 +34,18 @@ class RecurringSessionPolicy {
         recurrenceType: RecurrenceType,
     ): Duration {
         val duration = Duration.between(start, end)
-        val nextStart =
+        val shortestPeriodDays =
             when (recurrenceType) {
-                RecurrenceType.MONTHLY -> start.plusMonths(1)
-                RecurrenceType.WEEKLY -> start.plusWeeks(1)
-                RecurrenceType.DAILY -> start.plusDays(1)
-            }
-        if (end.isBefore(nextStart)) return duration
+                // 한 회차 길이를 모든 달에 똑같이 쓰므로 가장 짧은 달(28일)을 기준으로 한다
+                RecurrenceType.MONTHLY -> 28L
 
-        val remainder = Duration.ofNanos(duration.toNanos() % ONE_DAY.toNanos())
+                RecurrenceType.WEEKLY -> 7L
+
+                RecurrenceType.DAILY -> 1L
+            }
+        if (duration < Duration.ofDays(shortestPeriodDays)) return duration
+
+        val remainder = duration.minusDays(duration.toDays())
         return if (remainder.isZero) ONE_DAY else remainder
     }
 

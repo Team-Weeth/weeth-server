@@ -14,6 +14,6 @@ data class SessionUpdateRequest(
     val location: String?,
     @field:Schema(description = "시작 시간 (null=변경 안 함)", example = "2026-03-27T10:00:00")
     val start: LocalDateTime?,
-    @field:Schema(description = "종료 시간 (null=변경 안 함)", example = "2026-03-27T22:00:00")
+    @field:Schema(description = "종료 시간 (null=변경 안 함, 이후 모두 수정은 반복 주기 이상이면 시각만 적용)", example = "2026-03-27T22:00:00")
     val end: LocalDateTime?,
 )

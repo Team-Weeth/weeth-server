@@ -192,12 +192,32 @@ class RecurringSessionPolicyTest :
 
             listOf(
                 RecurrenceType.WEEKLY to start.plusWeeks(1),
-                RecurrenceType.MONTHLY to start.plusMonths(1),
+                RecurrenceType.MONTHLY to start.plusDays(28),
             ).forEach { (type, nextStart) ->
                 policy.adjustTime(start, start, nextStart.minusMinutes(1), type).second shouldBe
                     nextStart.minusMinutes(1)
                 policy.adjustTime(start, start, nextStart.plusHours(2), type).second shouldBe start.plusHours(2)
             }
+        }
+
+        "MONTHLY: 28일 이상인 기간은 짧은 달의 회차가 다음 회차와 겹치지 않도록 종료일을 무시한다" {
+            val schedules =
+                policy.calculateSchedules(
+                    LocalDateTime.of(2026, 1, 1, 14, 0),
+                    LocalDateTime.of(2026, 1, 30, 16, 0),
+                    RecurrenceType.MONTHLY,
+                    LocalDate.of(2026, 3, 1),
+                )
+
+            schedules.map { it.second } shouldBe
+                listOf(1, 2, 3).map { month -> LocalDateTime.of(2026, month, 1, 16, 0) }
+        }
+
+        "종료일이 수백 년 뒤여도 계산할 수 있다" {
+            val start = LocalDateTime.of(2026, 1, 1, 14, 0)
+
+            policy.adjustTime(start, start, start.plusYears(300).plusHours(2), RecurrenceType.WEEKLY).second shouldBe
+                start.plusHours(2)
         }
 
         // === 경계 조건 ===

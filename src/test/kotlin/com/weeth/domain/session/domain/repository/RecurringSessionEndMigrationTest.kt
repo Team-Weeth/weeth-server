@@ -80,7 +80,14 @@ class RecurringSessionEndMigrationTest(
                 val weeklyTwoDays = save(club, first.plusDays(35), first.plusDays(36).plusHours(2), weekly)
                 val dailyTwoDays = save(club, first, first.plusDays(1).plusHours(2), daily)
                 val monthlyThreeWeeks = save(club, first, first.plusWeeks(3), monthly)
-                val brokenMonthly = save(club, first.plusMonths(1), first.plusMonths(2).plusHours(2), monthly)
+                // 2/15~3/15 요청의 28일 2시간이 회차마다 더해진 경우. 3월 회차는 다음 달 시작 전에 끝나도 보정 대상
+                val february = LocalDateTime.of(2027, 2, 15, 14, 0)
+                val brokenFebruary = save(club, february, february.plusDays(28).plusHours(2), monthly)
+                val brokenMarch =
+                    save(club, february.plusMonths(1), february.plusMonths(1).plusDays(28).plusHours(2), monthly)
+                val healthyDaily = saveGroup(RecurrenceType.DAILY)
+                save(club, first, first.plusHours(2), healthyDaily)
+                val editedAlone = save(club, first.plusDays(1), first.plusDays(2).plusHours(2), healthyDaily)
                 val singleMultiDay = save(club, first, first.plusDays(3), null)
                 entityManager.flush()
 
@@ -98,7 +105,9 @@ class RecurringSessionEndMigrationTest(
                 endOf(weeklyTwoDays) shouldBe first.plusDays(36).plusHours(2)
                 endOf(dailyTwoDays) shouldBe first.plusHours(2)
                 endOf(monthlyThreeWeeks) shouldBe first.plusWeeks(3)
-                endOf(brokenMonthly) shouldBe first.plusMonths(1).plusHours(2)
+                endOf(brokenFebruary) shouldBe february.plusHours(2)
+                endOf(brokenMarch) shouldBe february.plusMonths(1).plusHours(2)
+                endOf(editedAlone) shouldBe first.plusDays(2).plusHours(2)
                 endOf(singleMultiDay) shouldBe first.plusDays(3)
             }
         }
