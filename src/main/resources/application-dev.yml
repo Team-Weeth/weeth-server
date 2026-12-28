@@ -52,6 +52,11 @@ weeth:
     broadcast-interval-ms: ${WAX_BROADCAST_INTERVAL_MS:100}
     trust-forwarded-for: true
     idle-timeout-ms: ${WAX_IDLE_TIMEOUT_MS:300000}
+notification:
+  dispatch:
+    enabled: ${NOTIFICATION_DISPATCH_ENABLED:false}
+    queue-url: ${NOTIFICATION_DISPATCH_QUEUE_URL:}
+    dlq-url: ${NOTIFICATION_DISPATCH_DLQ_URL:}
 cloud:
   aws:
     s3:
