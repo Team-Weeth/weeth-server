@@ -91,7 +91,7 @@ class Session(
         private set
 
     // schedule 도메인의 세션 캘린더 id. 다른 도메인 엔티티에 의존하지 않도록 값으로만 저장한다 (DB에는 FK가 있다).
-    // V32에서 NOT NULL로 바뀌기 전까지는 배포 중 옛 코드가 만든 세션이 null일 수 있다
+    // V28에서 NOT NULL로 바뀌기 전까지는 배포 중 옛 코드가 만든 세션이 null일 수 있다
     @Column(name = "calendar_id")
     var calendarId: Long? = calendarId
         private set

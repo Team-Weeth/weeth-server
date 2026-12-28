@@ -1,6 +1,6 @@
 -- 멀티 캘린더 1단계: 캘린더 테이블과 기본 캘린더를 만들고, 일정·세션에 calendar_id를 nullable로 추가한다.
 -- prod는 블루그린 배포라 이 마이그레이션이 도는 동안에도 옛 코드가 calendar_id 없이 INSERT한다.
--- 그래서 NOT NULL 전환은 다음 릴리즈의 V32에서 한다.
+-- 그래서 NOT NULL 전환은 다음 릴리즈의 V28에서 한다.
 
 CREATE TABLE schedule_calendar (
     schedule_calendar_id BIGINT NOT NULL AUTO_INCREMENT,
