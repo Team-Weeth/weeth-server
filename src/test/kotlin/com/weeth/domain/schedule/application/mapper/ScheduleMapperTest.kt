@@ -29,11 +29,14 @@ class ScheduleMapperTest :
         fun createMember(
             legacyImage: String? = null,
             profileImage: String? = null,
+            hasProfile: Boolean = true,
         ): ClubMember {
             val user = UserTestFixture.createActiveUser1(id = 10L)
             return ClubMemberTestFixture.createActiveMember(id = 5L, club = club, user = user).apply {
                 updateProfileImageUrl(legacyImage)
-                assignProfile(UserProfile.create(user = user, name = "프로필", profileImageStorageKey = profileImage))
+                if (hasProfile) {
+                    assignProfile(UserProfile.create(user = user, name = "프로필", profileImageStorageKey = profileImage))
+                }
             }
         }
 
@@ -137,13 +140,14 @@ class ScheduleMapperTest :
                 ?.map { it.clubMemberId } shouldBe listOf(5L)
         }
 
-        "참석자 사진은 멀티프로필을 우선하고, 없으면 기존 멤버 사진, 둘 다 없으면 null이다" {
+        "참석자 사진은 멀티프로필 사진이고, 프로필이 없는 멤버만 기존 멤버 사진을 쓴다" {
             val session = SessionTestFixture.createSession(club = club)
             val attendances =
                 listOf(
                     createMember(legacyImage = "legacy.png", profileImage = "profile.png"),
-                    createMember(legacyImage = "legacy.png"),
-                    createMember(),
+                    createMember(legacyImage = "legacy.png", hasProfile = false),
+                    // 프로필 사진을 지운 멤버
+                    createMember(legacyImage = "legacy.png", profileImage = null),
                 ).map { AttendanceTestFixture.createAttendance(session, it) }
 
             val attendees = mapper.toAdminDetailResponse(session, null, attendances).attendees.orEmpty()
