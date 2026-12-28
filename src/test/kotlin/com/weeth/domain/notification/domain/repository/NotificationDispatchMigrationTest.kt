@@ -16,7 +16,7 @@ class NotificationDispatchMigrationTest :
         beforeSpec { mysql.start() }
         afterSpec { mysql.stop() }
 
-        "V25는 기존 알림을 보존하며 이벤트·사용자·채널 및 Outbox·토큰 중복을 제한한다" {
+        "V31은 기존 알림을 보존하며 이벤트·사용자·채널 및 Outbox·토큰 중복을 제한한다" {
             DriverManager.getConnection(mysql.jdbcUrl, mysql.username, mysql.password).use { connection ->
                 connection.createStatement().use { statement ->
                     statement.execute(
@@ -26,7 +26,7 @@ class NotificationDispatchMigrationTest :
                 }
                 ScriptUtils.executeSqlScript(
                     connection,
-                    ClassPathResource("db/migration/V25__add_notification_outbox_and_delivery.sql"),
+                    ClassPathResource("db/migration/V31__add_notification_outbox_and_delivery.sql"),
                 )
                 connection.createStatement().use { statement ->
                     statement.executeQuery("SELECT COUNT(*) FROM user_notification WHERE event_id IS NULL").use {
@@ -83,7 +83,7 @@ class NotificationDispatchMigrationTest :
                     }
                     ScriptUtils.executeSqlScript(
                         connection,
-                        ClassPathResource("db/migration/V26__add_notification_dispatch_generation.sql"),
+                        ClassPathResource("db/migration/V32__add_notification_dispatch_generation.sql"),
                     )
                     listOf("notification_delivery", "notification_outbox").forEach { table ->
                         statement.executeQuery("SELECT generation FROM $table").use {
