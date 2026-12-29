@@ -135,6 +135,8 @@ tasks.withType<KotlinCompile>().configureEach {
 }
 
 tasks.test {
+    // 전체 통합 테스트의 Spring/JPA 컨텍스트를 기본 512MB보다 넉넉한 고정 상한으로 실행한다.
+    maxHeapSize = "1g"
     val runPerformanceTests = (findProperty("runPerformanceTests") as String?)?.toBoolean() ?: false
     systemProperty("runPerformanceTests", runPerformanceTests.toString())
     systemProperty("spring.profiles.active", "test")

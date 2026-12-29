@@ -1,20 +1,37 @@
 package com.weeth.domain.university.application.usecase.query
 
 import com.ninjasquad.springmockk.MockkBean
-import com.weeth.config.TestContainersConfig
+import com.weeth.domain.university.application.mapper.UniversityMapper
 import com.weeth.domain.university.domain.model.MajorData
 import com.weeth.domain.university.domain.model.SchoolData
 import com.weeth.domain.university.domain.port.UniversityInfoPort
+import com.weeth.global.config.CacheConfig
+import com.weeth.global.config.properties.UniversityManualMajorConfig
+import com.weeth.global.config.properties.UniversityProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.verify
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration
+import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.boot.testcontainers.service.connection.ServiceConnectionAutoConfiguration
 import org.springframework.cache.CacheManager
+import org.springframework.context.ApplicationContext
+import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.data.redis.cache.RedisCacheManager
 import org.springframework.test.context.ActiveProfiles
+import org.testcontainers.containers.GenericContainer
+import org.testcontainers.utility.DockerImageName
+import javax.sql.DataSource
 
 /*
     [캐시 통합 테스트]
@@ -24,6 +41,8 @@ import org.springframework.test.context.ActiveProfiles
     - 성능 벤치마크는 UniversityRealApiCacheTest에서 실제 API를 사용해 측정합니다.
  */
 @SpringBootTest(
+    classes = [CacheConfig::class, UniversityCacheTestConfiguration::class],
+    webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties =
         [
             "university.manual-majors-json=" +
@@ -31,11 +50,11 @@ import org.springframework.test.context.ActiveProfiles
         ],
 )
 @ActiveProfiles("test")
-@Import(TestContainersConfig::class)
 class UniversityCacheIntegrationTest(
     private val getUniversityQueryService: GetUniversityQueryService,
     @MockkBean private val universityInfoPort: UniversityInfoPort,
     private val cacheManager: CacheManager,
+    private val context: ApplicationContext,
 ) : DescribeSpec({
 
         val schoolData = (1..20).map { SchoolData("학교$it", "서울") }
@@ -45,6 +64,13 @@ class UniversityCacheIntegrationTest(
             clearMocks(universityInfoPort)
             cacheManager.getCache("schools")?.clear()
             cacheManager.getCache("majors")?.clear()
+        }
+
+        describe("테스트 리소스 범위") {
+            it("실제 Redis 캐시를 검증하며 JPA DataSource는 생성하지 않는다") {
+                cacheManager.shouldBeInstanceOf<RedisCacheManager>()
+                context.getBeansOfType(DataSource::class.java).isEmpty() shouldBe true
+            }
         }
 
         describe("getSchools") {
@@ -73,3 +99,18 @@ class UniversityCacheIntegrationTest(
             }
         }
     })
+
+@TestConfiguration(proxyBeanMethods = false)
+@EnableConfigurationProperties(UniversityProperties::class)
+@Import(GetUniversityQueryService::class, UniversityMapper::class, UniversityManualMajorConfig::class)
+@ImportAutoConfiguration(
+    JacksonAutoConfiguration::class,
+    RedisAutoConfiguration::class,
+    ServiceConnectionAutoConfiguration::class,
+)
+private class UniversityCacheTestConfiguration {
+    @Bean
+    @ServiceConnection(name = "redis")
+    fun redisContainer(): GenericContainer<*> =
+        GenericContainer(DockerImageName.parse("redis:7.2.7")).withExposedPorts(6379)
+}

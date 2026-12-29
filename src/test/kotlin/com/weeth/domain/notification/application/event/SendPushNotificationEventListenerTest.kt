@@ -11,10 +11,13 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.boot.test.context.TestComponent
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider
 import org.springframework.context.annotation.Import
+import org.springframework.core.type.filter.AnnotationTypeFilter
 import org.springframework.scheduling.annotation.EnableAsync
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -23,6 +26,15 @@ import java.util.concurrent.TimeUnit
 
 class SendPushNotificationEventListenerTest :
     StringSpec({
+        "알림 비동기 테스트 설정은 전체 앱의 일반 컴포넌트 스캔에 섞이지 않는다" {
+            val scanner = ClassPathScanningCandidateComponentProvider(true)
+            scanner.addExcludeFilter(AnnotationTypeFilter(TestComponent::class.java))
+
+            val components = scanner.findCandidateComponents("com.weeth.domain.notification.application.event")
+
+            components.none { it.beanClassName == NotificationAsyncTestConfiguration::class.java.name } shouldBe true
+        }
+
         "개별 발송 실패가 100명 목록의 나머지 발송을 중단하지 않는다" {
             val sender = mockk<SendPushNotificationUseCase>()
             val events = (1L..100L).map(::notice)
@@ -57,7 +69,7 @@ class SendPushNotificationEventListenerTest :
         }
     })
 
-@Configuration(proxyBeanMethods = false)
+@TestConfiguration(proxyBeanMethods = false)
 @EnableAsync
 @Import(AsyncConfig::class, SendPushNotificationEventListener::class)
 private class NotificationAsyncTestConfiguration {
