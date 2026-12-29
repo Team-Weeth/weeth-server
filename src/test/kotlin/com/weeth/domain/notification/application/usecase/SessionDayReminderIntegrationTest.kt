@@ -39,6 +39,8 @@ import com.weeth.domain.notification.fixture.NotificationIntegrationTestFixture.
 import com.weeth.domain.notification.fixture.NotificationPreferenceTestFixture
 import com.weeth.domain.notification.infrastructure.CodeNotificationTemplateProvider
 import com.weeth.domain.notification.infrastructure.JdbcUserNotificationBulkWriterAdapter
+import com.weeth.domain.schedule.domain.repository.ScheduleCalendarRepository
+import com.weeth.domain.schedule.fixture.ScheduleCalendarTestFixture
 import com.weeth.domain.session.domain.entity.Session
 import com.weeth.domain.session.domain.repository.SessionRepository
 import com.weeth.domain.user.domain.entity.User
@@ -91,6 +93,7 @@ class SessionDayReminderIntegrationTest(
     private val cardinals: CardinalRepository,
     private val memberCardinals: ClubMemberCardinalRepository,
     private val sessions: SessionRepository,
+    private val calendars: ScheduleCalendarRepository,
     private val deliveries: NotificationDeliveryRepository,
     private val notifications: UserNotificationRepository,
     private val runs: NotificationScheduleRunRepository,
@@ -119,6 +122,7 @@ class SessionDayReminderIntegrationTest(
 
         fun fixture(): Fixture {
             val club = clubs.save(NotificationPreferenceTestFixture.createClub())
+            val calendar = calendars.save(ScheduleCalendarTestFixture.createSessionCalendar(club = club))
             val firstCardinal = cardinals.save(CardinalTestFixture.createCardinal(club = club, cardinalNumber = 1))
             val secondCardinal = cardinals.save(CardinalTestFixture.createCardinal(club = club, cardinalNumber = 2))
             val admin =
@@ -137,22 +141,77 @@ class SessionDayReminderIntegrationTest(
             preferences.save(NotificationPreference.create(optedOut.id, club.id, NotificationCategory.SCHEDULE, false))
             val first =
                 sessions.save(
-                    Session.create(club, "오후 세션", null, null, 1, noon.plusHours(2), noon.plusHours(3), author),
+                    Session.create(
+                        club,
+                        "오후 세션",
+                        null,
+                        null,
+                        1,
+                        noon.plusHours(2),
+                        noon.plusHours(3),
+                        author,
+                        calendar.id,
+                    ),
                 )
             val second =
                 sessions.save(
-                    Session.create(club, "저녁 세션", null, null, 2, noon.plusHours(6), noon.plusHours(7), author),
+                    Session.create(
+                        club,
+                        "저녁 세션",
+                        null,
+                        null,
+                        2,
+                        noon.plusHours(6),
+                        noon.plusHours(7),
+                        author,
+                        calendar.id,
+                    ),
                 )
-            sessions.save(Session.create(club, "끝난 세션", null, null, 1, noon.minusHours(2), noon.minusHours(1), author))
             sessions.save(
-                Session.create(club, "닫힌 세션", null, null, 1, noon.plusHours(1), noon.plusHours(2), author).apply {
-                    close()
-                },
+                Session.create(
+                    club,
+                    "끝난 세션",
+                    null,
+                    null,
+                    1,
+                    noon.minusHours(2),
+                    noon.minusHours(1),
+                    author,
+                    calendar.id,
+                ),
             )
-            sessions.save(Session.create(club, "전날 세션", null, null, 1, noon.minusDays(1), noon.plusHours(1), author))
+            sessions.save(
+                Session
+                    .create(
+                        club,
+                        "닫힌 세션",
+                        null,
+                        null,
+                        1,
+                        noon.plusHours(1),
+                        noon.plusHours(2),
+                        author,
+                        calendar.id,
+                    ).apply {
+                        close()
+                    },
+            )
+            sessions.save(
+                Session.create(club, "전날 세션", null, null, 1, noon.minusDays(1), noon.plusHours(1), author, calendar.id),
+            )
             val late =
                 sessions.save(
-                    Session.create(club, "정오 이후 등록", null, null, 1, noon.plusHours(3), noon.plusHours(4), author),
+                    Session.create(
+                        club,
+                        "정오 이후 등록",
+                        null,
+                        null,
+                        1,
+                        noon.plusHours(3),
+                        noon.plusHours(4),
+                        author,
+                        calendar.id,
+                    ),
                 )
             jdbc.update("UPDATE session SET created_at = ? WHERE club_id = ?", noon.minusHours(1), club.id)
             jdbc.update("UPDATE session SET created_at = ? WHERE id = ?", noon.plusMinutes(1), late.id)
@@ -232,7 +291,17 @@ class SessionDayReminderIntegrationTest(
                 sessions.save(first)
                 sessions.deleteById(f.second.id)
                 sessions.save(
-                    Session.create(f.club, "새로 추가", null, null, 1, noon.plusHours(5), noon.plusHours(6), f.author),
+                    Session.create(
+                        f.club,
+                        "새로 추가",
+                        null,
+                        null,
+                        1,
+                        noon.plusHours(5),
+                        noon.plusHours(6),
+                        f.author,
+                        f.first.calendarId,
+                    ),
                 )
             }
             at(noon.plusMinutes(5))

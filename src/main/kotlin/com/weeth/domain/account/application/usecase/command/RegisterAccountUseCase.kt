@@ -6,6 +6,7 @@ import com.weeth.domain.account.application.dto.request.SaveAccountCarryOverRequ
 import com.weeth.domain.account.application.dto.request.SavePaymentTargetsRequest
 import com.weeth.domain.account.application.dto.response.CreateAccountDraftResponse
 import com.weeth.domain.account.application.event.DuesObligationCreatedEvent
+import com.weeth.domain.account.application.event.DuesObligationsCreatedEvent
 import com.weeth.domain.account.application.exception.AccountCarryOverAmountMismatchException
 import com.weeth.domain.account.application.exception.AccountExistsException
 import com.weeth.domain.account.application.exception.AccountInvalidDraftStateException
@@ -210,9 +211,9 @@ class RegisterAccountUseCase(
         settlePreviousAccountBalance(previousAccount, account)
 
         account.markModifiedBy(userId)
-        paymentTargetRepository.findAllByAccountIdOrderByIdAsc(account.id).forEach { target ->
-            val amount = target.outstandingObligation() ?: return@forEach
-            eventPublisher.publishEvent(
+        val obligations =
+            paymentTargetRepository.findAllByAccountIdOrderByIdAsc(account.id).mapNotNull { target ->
+                val amount = target.outstandingObligation() ?: return@mapNotNull null
                 DuesObligationCreatedEvent(
                     clubId,
                     account.id,
@@ -220,9 +221,9 @@ class RegisterAccountUseCase(
                     target.clubMember.user.id,
                     checkNotNull(account.name),
                     amount.value,
-                ),
-            )
-        }
+                )
+            }
+        if (obligations.isNotEmpty()) eventPublisher.publishEvent(DuesObligationsCreatedEvent(obligations))
     }
 
     /** 직전 활성 기수 장부를 잠금 조회한다. 잔액 검증과 마감에 같은 잠금 인스턴스를 재사용한다. */

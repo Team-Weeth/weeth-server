@@ -29,6 +29,8 @@ import com.weeth.domain.file.application.dto.request.FileSaveRequest
 import com.weeth.domain.file.domain.entity.File
 import com.weeth.domain.file.domain.enums.FileOwnerType
 import com.weeth.domain.file.domain.repository.FileRepository
+import com.weeth.domain.schedule.domain.entity.ScheduleCalendar
+import com.weeth.domain.schedule.domain.repository.ScheduleCalendarRepository
 import com.weeth.domain.user.application.exception.UserInActiveException
 import com.weeth.domain.user.domain.repository.UserReader
 import org.springframework.stereotype.Service
@@ -45,6 +47,7 @@ class ManageClubUseCase(
     private val cardinalRepository: CardinalRepository,
     private val clubMemberCardinalRepository: ClubMemberCardinalRepository,
     private val boardRepository: BoardRepository,
+    private val scheduleCalendarRepository: ScheduleCalendarRepository,
     private val userReader: UserReader,
     private val clubJoinPolicy: ClubJoinPolicy,
     private val clubPermissionPolicy: ClubPermissionPolicy,
@@ -103,6 +106,9 @@ class ManageClubUseCase(
                 config = BoardConfig(writePermission = MemberRole.ADMIN),
             )
         boardRepository.save(noticeBoard)
+
+        // 기본 캘린더(캘린더·세션) 자동 생성
+        scheduleCalendarRepository.saveAll(ScheduleCalendar.defaultsFor(club))
 
         val leadMember =
             ClubMember

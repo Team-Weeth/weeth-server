@@ -9,11 +9,13 @@ import com.weeth.domain.notification.domain.vo.NotificationRequest
 import com.weeth.domain.schedule.application.event.EventCreatedEvent
 import com.weeth.domain.session.application.event.SessionCreatedEvent
 import com.weeth.global.common.id.TsidBase62Encoder
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 import java.time.format.DateTimeFormatter
 
+@ConditionalOnProperty(prefix = "weeth.notification", name = ["enabled"], havingValue = "true")
 @Component
 class CreateScheduleNotificationEventListener(
     private val memberCardinalReader: ClubMemberCardinalReader,

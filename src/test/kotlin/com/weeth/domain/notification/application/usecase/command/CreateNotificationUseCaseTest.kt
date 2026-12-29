@@ -1,16 +1,19 @@
 package com.weeth.domain.notification.application.usecase.command
 
 import com.weeth.domain.notification.application.event.NotificationCreatedEvent
+import com.weeth.domain.notification.application.event.NotificationsCreatedEvent
 import com.weeth.domain.notification.domain.entity.NotificationFailure
 import com.weeth.domain.notification.domain.entity.UserNotification
 import com.weeth.domain.notification.domain.enums.NotificationChannel
 import com.weeth.domain.notification.domain.enums.NotificationTemplateFailureReason
+import com.weeth.domain.notification.domain.enums.NotificationType
 import com.weeth.domain.notification.domain.port.NotificationTemplateProvider
 import com.weeth.domain.notification.domain.port.UserNotificationBulkWriter
 import com.weeth.domain.notification.domain.repository.NotificationEventRepository
 import com.weeth.domain.notification.domain.repository.NotificationFailureRepository
 import com.weeth.domain.notification.domain.service.NotificationRecipientPolicy
 import com.weeth.domain.notification.domain.service.NotificationTemplateRenderer
+import com.weeth.domain.notification.domain.vo.NotificationCreation
 import com.weeth.domain.notification.domain.vo.NotificationTemplate
 import com.weeth.domain.notification.fixture.NotificationRequestTestFixture
 import com.weeth.domain.user.domain.repository.UserReader
@@ -47,7 +50,8 @@ class CreateNotificationUseCaseTest :
             )
 
         beforeTest {
-            clearMocks(users, writer, publisher, recipients, templates, failures)
+            clearMocks(users, writer, publisher, recipients, templates, failures, enqueue, events)
+            every { events.claimIfAbsent(any(), any()) } returns 1
             every { recipients.filterEligibleUserIds(any(), any(), any()) } answers { thirdArg() }
             every { templates.find(any(), any(), any()) } answers {
                 val push = secondArg<NotificationChannel>() == NotificationChannel.PUSH
@@ -64,6 +68,86 @@ class CreateNotificationUseCaseTest :
             every { writer.saveAll(any()) } returns Unit
             every { publisher.publishEvent(any<Any>()) } returns Unit
             every { failures.save(any()) } answers { firstArg() }
+        }
+
+        describe("사용자별 알림 일괄 생성") {
+            it("legacy 경고 목록도 동일 이벤트를 한 번만 선점하고 재전달 시 다시 생성하지 않는다") {
+                val request =
+                    NotificationRequestTestFixture.createNotice().copy(
+                        type = NotificationType.WARNING_ASSIGNED,
+                        eventId = "WARNING_ASSIGNED:62:100",
+                    )
+                val creation = NotificationCreation(request, listOf(2L))
+                val saved = slot<List<UserNotification>>()
+                every { events.claimIfAbsent(request.eventId, request.clubId) } returnsMany listOf(1, 0)
+                every { writer.saveAll(capture(saved)) } returns Unit
+
+                useCase.executeBatch(listOf(creation, creation))
+                useCase.executeBatch(listOf(creation))
+
+                saved.captured.single().eventId shouldBe request.eventId
+                verify(exactly = 2) { events.claimIfAbsent(request.eventId, request.clubId) }
+                verify(exactly = 1) { writer.saveAll(any()) }
+                verify(exactly = 1) { publisher.publishEvent(any<NotificationsCreatedEvent>()) }
+            }
+
+            it("100명 수신 설정·사용자 조회와 앱 알림 저장을 한 번씩 하고 푸시 목록 이벤트 하나를 발행한다") {
+                val requests =
+                    (1L..100L).map { id ->
+                        NotificationCreation(NotificationRequestTestFixture.createNotice(postId = id), listOf(id))
+                    }
+                val notifications = slot<List<UserNotification>>()
+                val event = slot<NotificationsCreatedEvent>()
+                every { writer.saveAll(capture(notifications)) } returns Unit
+                every { publisher.publishEvent(capture(event)) } returns Unit
+
+                useCase.executeBatch(requests)
+
+                notifications.captured.size shouldBe 100
+                event.captured.notifications.size shouldBe 100
+                verify(exactly = 1) { recipients.filterEligibleUserIds(62L, any(), (1L..100L).toList()) }
+                verify(exactly = 1) { users.findAllByIds((1L..100L).toList()) }
+                verify(exactly = 1) { writer.saveAll(any()) }
+                verify(exactly = 1) { publisher.publishEvent(any<Any>()) }
+            }
+
+            it("빈 목록은 조회·저장·발송을 하지 않는다") {
+                useCase.executeBatch(emptyList())
+                verify(exactly = 0) {
+                    recipients.filterEligibleUserIds(any(), any(), any())
+                    users.findAllByIds(any())
+                    writer.saveAll(any())
+                    publisher.publishEvent(any<Any>())
+                }
+            }
+
+            it("목록의 잘못된 템플릿 변수는 실패를 기록하고 다른 알림은 생성한다") {
+                val saved = slot<List<UserNotification>>()
+                val event = slot<NotificationsCreatedEvent>()
+                every { writer.saveAll(capture(saved)) } returns Unit
+                every { publisher.publishEvent(capture(event)) } returns Unit
+
+                useCase.executeBatch(
+                    listOf(
+                        NotificationCreation(
+                            NotificationRequestTestFixture.createNotice(postId = 1L, title = null),
+                            listOf(1L),
+                        ),
+                        NotificationCreation(
+                            NotificationRequestTestFixture.createNotice(postId = 2L, title = "정상"),
+                            listOf(2L),
+                        ),
+                    ),
+                )
+
+                saved.captured
+                    .single()
+                    .user.id shouldBe 2L
+                event.captured.notifications
+                    .single()
+                    .targetUserIds shouldBe listOf(2L)
+                verify(exactly = 1) { failures.save(any()) }
+            }
         }
 
         describe("템플릿 기반 공지 생성") {

@@ -38,7 +38,23 @@ class ClubJoinPolicyTest :
                 }
             }
 
-            context("이미 USER로 1개 동아리에 가입한 경우") {
+            context("USER로 2개 동아리에 가입한 경우") {
+                it("검증을 통과해야 한다 (한도 3개 미만)") {
+                    every {
+                        clubMemberReader.countByUserIdAndMemberStatusAndMemberRole(
+                            1L,
+                            MemberStatus.ACTIVE,
+                            MemberRole.USER,
+                        )
+                    } returns 2L
+
+                    shouldNotThrowAny {
+                        policy.validateJoinLimit(1L)
+                    }
+                }
+            }
+
+            context("이미 USER로 3개 동아리에 가입한 경우") {
                 it("ClubJoinLimitExceededException을 발생시켜야 한다") {
                     every {
                         clubMemberReader.countByUserIdAndMemberStatusAndMemberRole(
@@ -46,7 +62,7 @@ class ClubJoinPolicyTest :
                             MemberStatus.ACTIVE,
                             MemberRole.USER,
                         )
-                    } returns 1L
+                    } returns 3L
 
                     shouldThrow<ClubJoinLimitExceededException> {
                         policy.validateJoinLimit(1L)

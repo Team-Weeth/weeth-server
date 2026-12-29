@@ -14,7 +14,7 @@ class NotificationTemplateMigrationTest :
         beforeSpec { mysql.start() }
         afterSpec { mysql.stop() }
 
-        "V24는 기존 알림 데이터를 보존하며 nullable 버전과 실패 추적 테이블을 추가한다" {
+        "V30은 기존 알림 데이터를 보존하며 nullable 버전과 실패 추적 테이블을 추가한다" {
             DriverManager.getConnection(mysql.jdbcUrl, mysql.username, mysql.password).use { connection ->
                 connection.createStatement().use { statement ->
                     statement.execute(
@@ -24,7 +24,7 @@ class NotificationTemplateMigrationTest :
                 }
                 ScriptUtils.executeSqlScript(
                     connection,
-                    ClassPathResource("db/migration/V24__add_notification_templates_and_failures.sql"),
+                    ClassPathResource("db/migration/V30__add_notification_templates_and_failures.sql"),
                 )
                 connection.createStatement().use { statement ->
                     statement

@@ -5,6 +5,7 @@ import com.weeth.domain.session.fixture.SessionTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import java.time.LocalDateTime
 
 class SessionTest :
     StringSpec({
@@ -22,5 +23,14 @@ class SessionTest :
             shouldThrow<IllegalStateException> {
                 session.close()
             }
+        }
+
+        "isBeforeCheckIn은 시작 10분 전보다 이전이면 true, 그 이후면 false를 반환한다" {
+            val start = LocalDateTime.of(2026, 3, 1, 10, 0)
+            val session = SessionTestFixture.createSession(start = start, end = start.plusHours(2))
+
+            session.isBeforeCheckIn(start.minusMinutes(11)) shouldBe true
+            session.isBeforeCheckIn(start.minusMinutes(10)) shouldBe false
+            session.isBeforeCheckIn(start.plusMinutes(30)) shouldBe false
         }
     })

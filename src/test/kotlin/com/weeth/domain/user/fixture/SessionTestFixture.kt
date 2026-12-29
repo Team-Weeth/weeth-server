@@ -19,5 +19,6 @@ object SessionTestFixture {
             start = start,
             end = end,
             code = code,
+            calendarId = 102L,
         )
 }

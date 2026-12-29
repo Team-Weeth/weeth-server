@@ -33,6 +33,8 @@ import com.weeth.domain.schedule.application.dto.request.ScheduleUpdateRequest
 import com.weeth.domain.schedule.application.mapper.EventMapper
 import com.weeth.domain.schedule.application.usecase.command.ManageEventUseCase
 import com.weeth.domain.schedule.domain.repository.EventRepository
+import com.weeth.domain.schedule.domain.repository.ScheduleCalendarRepository
+import com.weeth.domain.schedule.fixture.ScheduleCalendarTestFixture
 import com.weeth.domain.session.application.dto.request.SessionCreateRequest
 import com.weeth.domain.session.application.mapper.SessionMapper
 import com.weeth.domain.session.application.usecase.command.CreateSessionUseCase
@@ -55,7 +57,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 
-@DataJpaTest(properties = ["notification.dispatch.enabled=true"])
+@DataJpaTest(properties = ["weeth.notification.enabled=true", "notification.dispatch.enabled=true"])
 @Import(
     TestContainersConfig::class,
     TimeConfig::class,
@@ -90,6 +92,7 @@ class ScheduleNotificationIntegrationTest(
     private val deliveries: NotificationDeliveryRepository,
     private val outboxes: NotificationOutboxRepository,
     private val events: EventRepository,
+    private val calendars: ScheduleCalendarRepository,
     private val sessions: SessionRepository,
     private val transactionManager: PlatformTransactionManager,
 ) : StringSpec({
@@ -103,6 +106,8 @@ class ScheduleNotificationIntegrationTest(
 
         fun audience(): Audience {
             val club = clubs.save(NotificationPreferenceTestFixture.createClub())
+            calendars.save(ScheduleCalendarTestFixture.createDefaultCalendar(club = club))
+            calendars.save(ScheduleCalendarTestFixture.createSessionCalendar(club = club))
             val first = cardinals.save(CardinalTestFixture.createCardinal(club = club, cardinalNumber = 1))
             val other = cardinals.save(CardinalTestFixture.createCardinalInProgress(club = club, cardinalNumber = 2))
             val admin = members.saveMemberWithCardinals(club, users, memberCardinals, first, role = MemberRole.ADMIN)

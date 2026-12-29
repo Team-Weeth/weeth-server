@@ -22,6 +22,7 @@ import com.weeth.domain.notification.application.usecase.command.CreateNotificat
 import com.weeth.domain.notification.application.usecase.command.EnqueueNotificationDeliveryUseCase
 import com.weeth.domain.notification.application.usecase.command.ManageNotificationDeliveryUseCase
 import com.weeth.domain.notification.application.usecase.command.ManageNotificationTokenUseCase
+import com.weeth.domain.notification.application.usecase.command.SendPushNotificationUseCase
 import com.weeth.domain.notification.domain.entity.NotificationPreference
 import com.weeth.domain.notification.domain.entity.NotificationSetting
 import com.weeth.domain.notification.domain.entity.NotificationToken
@@ -326,7 +327,9 @@ class WarningNotificationIntegrationTest(
             registerToken(f.roster.getValue("normal"))
             val sender = mockk<PushNotificationSenderPort>(relaxed = true)
             val push =
-                SendPushNotificationEventListener(tokens, sender, tokenUseCase, recipients, duesPolicy, warningPolicy)
+                SendPushNotificationEventListener(
+                    SendPushNotificationUseCase(tokens, sender, tokenUseCase, recipients, duesPolicy, warningPolicy),
+                )
             push.handle(forwarded.captured)
             verify(exactly = 1) {
                 sender.sendMulticast(
