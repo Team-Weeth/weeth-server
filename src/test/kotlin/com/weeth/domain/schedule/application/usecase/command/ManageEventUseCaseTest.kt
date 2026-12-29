@@ -7,6 +7,7 @@ import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.club.fixture.ClubTestFixture
 import com.weeth.domain.schedule.application.dto.request.ScheduleSaveRequest
 import com.weeth.domain.schedule.application.dto.request.ScheduleUpdateRequest
+import com.weeth.domain.schedule.application.event.EventCreatedEvent
 import com.weeth.domain.schedule.application.exception.CalendarNotFoundException
 import com.weeth.domain.schedule.application.exception.SessionCalendarNotAssignableException
 import com.weeth.domain.schedule.application.mapper.EventMapper
@@ -25,6 +26,8 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.repository.findByIdOrNull
 import java.time.LocalDateTime
 
@@ -36,6 +39,7 @@ class ManageEventUseCaseTest :
         val cardinalReader = mockk<CardinalReader>()
         val clubReader = mockk<ClubReader>()
         val clubPermissionPolicy = mockk<ClubPermissionPolicy>(relaxed = true)
+        val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
 
         val useCase =
             ManageEventUseCase(
@@ -46,6 +50,7 @@ class ManageEventUseCaseTest :
                 eventMapper = EventMapper(),
                 clubReader = clubReader,
                 clubPermissionPolicy = clubPermissionPolicy,
+                eventPublisher = eventPublisher,
             )
 
         val clubId = 1L
@@ -62,7 +67,14 @@ class ManageEventUseCaseTest :
             )
 
         beforeTest {
-            clearMocks(eventRepository, scheduleCalendarRepository, userReader, cardinalReader, clubReader)
+            clearMocks(
+                eventRepository,
+                scheduleCalendarRepository,
+                userReader,
+                cardinalReader,
+                clubReader,
+                eventPublisher,
+            )
             every { clubReader.getClubById(clubId) } returns club
             every { userReader.getById(userId) } returns UserTestFixture.createActiveUser1()
             every { cardinalReader.findByClubIdAndCardinalNumber(clubId, 1) } returns
@@ -79,6 +91,9 @@ class ManageEventUseCaseTest :
                 useCase.create(clubId, request, userId)
 
                 eventSlot.captured.calendar shouldBe defaultCalendar
+                verify(exactly = 1) {
+                    eventPublisher.publishEvent(match<EventCreatedEvent> { it.eventId == eventSlot.captured.id })
+                }
             }
 
             it("지정한 캘린더에 넣는다") {
@@ -89,6 +104,9 @@ class ManageEventUseCaseTest :
                 useCase.create(clubId, request.copy(calendarId = 115L), userId)
 
                 eventSlot.captured.calendar shouldBe promotionCalendar
+                verify(exactly = 1) {
+                    eventPublisher.publishEvent(match<EventCreatedEvent> { it.eventId == eventSlot.captured.id })
+                }
             }
 
             it("세션 캘린더는 지정할 수 없다") {
@@ -98,6 +116,7 @@ class ManageEventUseCaseTest :
                 shouldThrow<SessionCalendarNotAssignableException> {
                     useCase.create(clubId, request.copy(calendarId = 102L), userId)
                 }
+                verify(exactly = 0) { eventPublisher.publishEvent(any<EventCreatedEvent>()) }
             }
 
             it("다른 동아리의 캘린더는 찾을 수 없다고 응답한다") {
@@ -107,6 +126,7 @@ class ManageEventUseCaseTest :
                 shouldThrow<CalendarNotFoundException> {
                     useCase.create(clubId, request.copy(calendarId = 200L), userId)
                 }
+                verify(exactly = 0) { eventPublisher.publishEvent(any<EventCreatedEvent>()) }
             }
         }
 

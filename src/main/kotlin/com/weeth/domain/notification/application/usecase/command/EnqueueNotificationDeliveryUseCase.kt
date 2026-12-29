@@ -18,19 +18,33 @@ class EnqueueNotificationDeliveryUseCase(
 ) {
     @Transactional
     fun execute(event: NotificationCreatedEvent) {
+        enqueue(listOf(event))
+    }
+
+    @Transactional
+    fun executeBatch(events: List<NotificationCreatedEvent>) {
+        enqueue(events)
+    }
+
+    private fun enqueue(events: List<NotificationCreatedEvent>) {
+        if (events.isEmpty()) return
         val now = LocalDateTime.now(clock)
         val deliveries =
             deliveryRepository.saveAll(
-                event.targetUserIds.distinct().map { userId ->
-                    NotificationDelivery.create(
-                        event.eventId,
-                        userId,
-                        event.content.clubId,
-                        event.content.type,
-                        event.pushMessage,
-                        event.content.data,
-                        now,
-                    )
+                events.flatMap { event ->
+                    event.targetUserIds.distinct().map { userId ->
+                        NotificationDelivery.create(
+                            event.eventId,
+                            userId,
+                            event.content.clubId,
+                            event.content.type,
+                            event.pushMessage,
+                            event.content.data,
+                            now,
+                            sourceSessionIds = event.content.sourceSessionIds,
+                            expiresAt = event.content.expiresAt,
+                        )
+                    }
                 },
             )
         outboxRepository.saveAll(deliveries.map { NotificationOutbox.create(it.id, it.eventId, now) })

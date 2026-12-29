@@ -16,6 +16,7 @@ import com.weeth.domain.schedule.domain.enums.CalendarType
 import com.weeth.domain.schedule.domain.repository.ScheduleCalendarReader
 import com.weeth.domain.schedule.fixture.ScheduleCalendarTestFixture
 import com.weeth.domain.session.application.dto.request.SessionCreateRequest
+import com.weeth.domain.session.application.event.SessionCreatedEvent
 import com.weeth.domain.session.application.exception.RecurrenceEndDateBeforeStartException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateExceedsMaxException
 import com.weeth.domain.session.application.exception.RecurrenceEndDateRequiredException
@@ -39,6 +40,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -55,6 +57,7 @@ class CreateSessionUseCaseTest :
         val scheduleCalendarReader = mockk<ScheduleCalendarReader>()
         val recurringSessionPolicy = RecurringSessionPolicy()
         val sessionMapper = SessionMapper(recurringSessionPolicy)
+        val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
 
         val useCase =
             CreateSessionUseCase(
@@ -68,6 +71,7 @@ class CreateSessionUseCaseTest :
                 clubMemberCardinalReader = clubMemberCardinalReader,
                 clubPermissionPolicy = clubPermissionPolicy,
                 recurringSessionPolicy = recurringSessionPolicy,
+                eventPublisher = eventPublisher,
                 scheduleCalendarReader = scheduleCalendarReader,
             )
 
@@ -88,6 +92,7 @@ class CreateSessionUseCaseTest :
                 clubReader,
                 clubMemberCardinalReader,
                 clubPermissionPolicy,
+                eventPublisher,
                 scheduleCalendarReader,
             )
             every { scheduleCalendarReader.findByClubIdAndType(clubId, CalendarType.SESSION) } returns sessionCalendar
@@ -120,6 +125,14 @@ class CreateSessionUseCaseTest :
                     useCase.create(clubId, request, userId)
 
                     verify(exactly = 1) { sessionRepository.save(any()) }
+                    verify(exactly = 1) {
+                        eventPublisher.publishEvent(
+                            match<SessionCreatedEvent> {
+                                it.sessionGroupId == null &&
+                                    it.sessionCount == 1
+                            },
+                        )
+                    }
                     verify(exactly = 0) { sessionGroupRepository.save(any()) }
                     verify(exactly = 0) { sessionRepository.saveAll(any<List<Session>>()) }
                 }
@@ -162,6 +175,14 @@ class CreateSessionUseCaseTest :
 
                     verify(exactly = 1) { sessionGroupRepository.save(any()) }
                     sessionsSlot.captured.size shouldBe 4
+                    verify(exactly = 1) {
+                        eventPublisher.publishEvent(
+                            match<SessionCreatedEvent> {
+                                it.sessionGroupId != null &&
+                                    it.sessionCount == 4
+                            },
+                        )
+                    }
                     sessionsSlot.captured.all { it.calendarId == 102L } shouldBe true
                 }
 

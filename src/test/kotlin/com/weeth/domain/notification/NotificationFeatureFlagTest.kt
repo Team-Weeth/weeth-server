@@ -1,7 +1,10 @@
 package com.weeth.domain.notification
 
+import com.weeth.domain.club.domain.repository.ClubMemberCardinalReader
 import com.weeth.domain.club.domain.repository.ClubMemberReader
+import com.weeth.domain.notification.application.event.CreateDuesNotificationEventListener
 import com.weeth.domain.notification.application.event.CreateNoticeNotificationEventListener
+import com.weeth.domain.notification.application.event.CreateScheduleNotificationEventListener
 import com.weeth.domain.notification.application.usecase.command.CreateNotificationUseCase
 import com.weeth.domain.notification.application.usecase.command.ManageNotificationTokenUseCase
 import com.weeth.domain.notification.application.usecase.command.ManageNotificationUseCase
@@ -22,6 +25,9 @@ class NotificationFeatureFlagTest :
             fun clubMemberReader() = mockk<ClubMemberReader>()
 
             @Bean
+            fun clubMemberCardinalReader() = mockk<ClubMemberCardinalReader>()
+
+            @Bean
             fun createNotificationUseCase() = mockk<CreateNotificationUseCase>()
 
             @Bean
@@ -39,23 +45,31 @@ class NotificationFeatureFlagTest :
                 .withUserConfiguration(
                     Dependencies::class.java,
                     CreateNoticeNotificationEventListener::class.java,
+                    CreateDuesNotificationEventListener::class.java,
+                    CreateScheduleNotificationEventListener::class.java,
                     NotificationController::class.java,
                 )
 
-        "weeth.notification.enabled가 없거나 false면 공지 알림 생성 리스너와 알림 API를 등록하지 않는다" {
+        "weeth.notification.enabled가 없거나 false면 공지·회비·일정·세션 알림 생성 리스너와 알림 API를 등록하지 않는다" {
             runner.run { context ->
                 context.getBeansOfType(CreateNoticeNotificationEventListener::class.java).size shouldBe 0
+                context.getBeansOfType(CreateDuesNotificationEventListener::class.java).size shouldBe 0
+                context.getBeansOfType(CreateScheduleNotificationEventListener::class.java).size shouldBe 0
                 context.getBeansOfType(NotificationController::class.java).size shouldBe 0
             }
             runner.withPropertyValues("weeth.notification.enabled=false").run { context ->
                 context.getBeansOfType(CreateNoticeNotificationEventListener::class.java).size shouldBe 0
+                context.getBeansOfType(CreateDuesNotificationEventListener::class.java).size shouldBe 0
+                context.getBeansOfType(CreateScheduleNotificationEventListener::class.java).size shouldBe 0
                 context.getBeansOfType(NotificationController::class.java).size shouldBe 0
             }
         }
 
-        "weeth.notification.enabled=true면 공지 알림 생성 리스너와 알림 API를 등록한다" {
+        "weeth.notification.enabled=true면 공지·회비·일정·세션 알림 생성 리스너와 알림 API를 등록한다" {
             runner.withPropertyValues("weeth.notification.enabled=true").run { context ->
                 context.getBeansOfType(CreateNoticeNotificationEventListener::class.java).size shouldBe 1
+                context.getBeansOfType(CreateDuesNotificationEventListener::class.java).size shouldBe 1
+                context.getBeansOfType(CreateScheduleNotificationEventListener::class.java).size shouldBe 1
                 context.getBeansOfType(NotificationController::class.java).size shouldBe 1
             }
         }
