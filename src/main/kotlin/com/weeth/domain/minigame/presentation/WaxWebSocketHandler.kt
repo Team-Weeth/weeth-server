@@ -222,8 +222,8 @@ class WaxWebSocketHandler(
                     // 응답이 있는 명령은 입장(join)뿐이다. 로그는 lock 밖에서 남긴다.
                     process(connection, json, now)?.also { joined = connection }
                 }
-            joined?.let(::logJoin)
             if (response != null) send(session.id, mapper.writeValueAsString(response))
+            joined?.let(::logJoin)
         } catch (error: Exception) {
             if (error is WaxRejection) countRejection(error)
             send(session.id, mapper.writeValueAsString(errorMessage(error)))
@@ -437,7 +437,10 @@ class WaxWebSocketHandler(
                 val connection = connections.remove(id) ?: return
                 depart(connection, Instant.now(), reason)
             }
-        departure?.let(::finish)
+        departure?.let {
+            it.score?.let(::submit)
+            logLeave(it.play)
+        }
     }
 
     /** 월드에서 내보내고 남길 기록을 돌려준다. 입장하지 않은 연결이면 null. lock 안에서 부른다. */
@@ -454,11 +457,7 @@ class WaxWebSocketHandler(
         )
     }
 
-    private fun finish(departure: Departure) {
-        logLeave(departure.play)
-        departure.score?.let(::submit)
-    }
-
+    // 로그 출력이 밀려도 게임이 기다리지 않게, 플레이 로그는 입장 응답·점수 제출·재시작 안내보다 나중에 남긴다.
     // 필드 이름은 Grafana 대시보드(infra/prod/monitoring의 wax-play.json) 쿼리가 쓰므로 함께 바꿔야 한다.
     private fun logJoin(connection: Connection) {
         playLog.info(
@@ -561,12 +560,13 @@ class WaxWebSocketHandler(
                 worlds.clear()
                 sockets to departures
             }
-        departures.forEach(::finish)
+        departures.forEach { it.score?.let(::submit) }
         recorder.shutdown()
         sockets.forEach { socket ->
             runCatching { socket.sendMessage(TextMessage(RESTART_NOTICE)) }
             runCatching { socket.close(CloseStatus.GOING_AWAY) }
         }
+        departures.forEach { logLeave(it.play) }
         // 공지를 먼저 보낸 뒤, 남은 랭킹 기록이 Redis에 들어갈 시간을 준다.
         if (!recorder.awaitTermination(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS)) recorder.shutdownNow()
     }

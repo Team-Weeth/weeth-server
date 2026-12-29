@@ -22,6 +22,7 @@ import org.springframework.web.socket.CloseStatus
 import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketSession
 import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 class WaxPlayLogTest :
@@ -145,5 +146,29 @@ class WaxPlayLogTest :
             lines.clear()
             withHandler { it.enter("1", join) }
             logs("wax_leave").map { it["reason"].asText() } shouldBe listOf("restart")
+        }
+
+        "로그가 밀려도 게임이 기다리지 않게, 입장 응답과 재시작 안내보다 나중에 남긴다" {
+            // 메시지를 보내는 순간에 이미 남아 있던 로그
+            val loggedBefore = ConcurrentHashMap<String, List<String>>()
+
+            fun snapshot(step: String) {
+                loggedBefore[step] = lines.map { mapper.readTree(it)["event"].asText() }
+            }
+            val session = session("1")
+            every { session.sendMessage(any()) } answers {
+                val message = mapper.readTree(firstArg<TextMessage>().payload)
+                when {
+                    message["type"].asText() == "welcome" -> snapshot("welcome")
+                    message.path("code").asText() == "restart" -> snapshot("restart")
+                }
+            }
+            withHandler { handler ->
+                handler.afterConnectionEstablished(session)
+                handler.handleMessage(session, TextMessage(join))
+            }
+            loggedBefore["welcome"] shouldBe emptyList()
+            loggedBefore["restart"] shouldBe listOf("wax_join")
+            lines.map { mapper.readTree(it)["event"].asText() } shouldBe listOf("wax_join", "wax_leave")
         }
     })
