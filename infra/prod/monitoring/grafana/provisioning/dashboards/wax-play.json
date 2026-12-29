@@ -1,0 +1,562 @@
+{
+  "uid": "weeth-wax-play",
+  "title": "왁뿌볼 플레이",
+  "tags": [
+    "weeth",
+    "wax"
+  ],
+  "timezone": "Asia/Seoul",
+  "refresh": "",
+  "time": {
+    "from": "now-13d/d",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "고유 기기",
+      "description": "선택한 기간에 입장한 서로 다른 기기 수. 시크릿 모드나 저장소를 지운 브라우저는 새 기기로 센다.",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "count(sum by (anonymousId) (count_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_join\" | anonymousId!=\"\" [$__range])))",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "입장",
+      "description": "자동 재접속도 입장으로 센다.",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 0
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_join\" [$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "평균 플레이 시간",
+      "description": "입장부터 퇴장까지. 미활동으로 내보내기 전 대기 시간(최대 5분)도 포함된다.",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 0
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "avg_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_leave\" | unwrap playMs [$__range]) by (app)",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "-",
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "중앙값 플레이 시간",
+      "description": "",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.5, {app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_leave\" | unwrap playMs [$__range]) by (app)",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "-",
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "한 판 평균 깬 왁스",
+      "description": "",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 0
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "avg_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_leave\" | unwrap brokenWaxes [$__range]) by (app)",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "-",
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "지금 플레이 중",
+      "description": "",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(wax_players)",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "일별 고유 기기",
+      "description": "KST 날짜 기준. 재방문은 그날 온 기기 중 직전 7일에도 왔던 기기. 표시 기간과 그 직전 7일의 기기 수가 Loki 제한(max_query_series, 2000)을 넘으면 재방문 조회가 실패한다.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "interval": "1d",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "count(sum by (anonymousId) (count_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_join\" | anonymousId!=\"\" [1d] offset -15h)))",
+          "legendFormat": "고유 기기",
+          "queryType": "range",
+          "step": "1d"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "count(sum by (anonymousId) (count_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_join\" | anonymousId!=\"\" [1d] offset -15h)) and on (anonymousId) sum by (anonymousId) (count_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_join\" | anonymousId!=\"\" [7d] offset 9h)))",
+          "legendFormat": "재방문 기기",
+          "queryType": "range",
+          "step": "1d"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "title": "일별 입장",
+      "description": "KST 날짜 기준. 자동 재접속도 포함한다.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "interval": "1d",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_join\" [1d] offset -15h))",
+          "legendFormat": "입장",
+          "queryType": "range",
+          "step": "1d"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "title": "일별 플레이 시간",
+      "description": "KST 날짜 기준. 퇴장한 날에 센다.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "interval": "1d",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "avg_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_leave\" | unwrap playMs [1d] offset -15h) by (app)",
+          "legendFormat": "평균",
+          "queryType": "range",
+          "step": "1d"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.5, {app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_leave\" | unwrap playMs [1d] offset -15h) by (app)",
+          "legendFormat": "중앙값",
+          "queryType": "range",
+          "step": "1d"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "title": "일별 퇴장 사유",
+      "description": "closed: 나가기·끊김, idle: 미활동, restart: 서버 재시작",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "interval": "1d",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (reason) (count_over_time({app=\"weeth\", log_type=\"application\"} |= \"WAX_PLAY_LOG\" | json | logger_name=\"WAX_PLAY_LOG\" | event=\"wax_leave\" [1d] offset -15h))",
+          "legendFormat": "{{reason}}",
+          "queryType": "range",
+          "step": "1d"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "title": "동시 플레이어",
+      "description": "",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "interval": "1m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(max_over_time(wax_players[$__interval]))",
+          "legendFormat": "플레이어"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 20
+          }
+        },
+        "overrides": []
+      }
+    }
+  ],
+  "schemaVersion": 39
+}
