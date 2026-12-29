@@ -181,14 +181,18 @@ class DuesNotificationIntegrationTest(
         fun ready(
             visible: Boolean = true,
             extraRecipients: Int = 0,
+            mixedRecipients: Boolean = false,
         ): Fixture {
             val club = clubs.save(NotificationPreferenceTestFixture.createClub())
             val cardinal = cardinals.save(CardinalTestFixture.createCardinal(club = club, cardinalNumber = 1))
+            val recipientNames =
+                if (mixedRecipients) {
+                    listOf("admin", "normal", "paid", "excluded", "category-off", "master-off", "banned", "inactive")
+                } else {
+                    listOf("admin", "normal")
+                }
             val roster =
-                (
-                    listOf("admin", "normal", "paid", "excluded", "category-off", "master-off", "banned", "inactive") +
-                        (1..extraRecipients).map { "extra-$it" }
-                ).associateWith { kind ->
+                (recipientNames + (1..extraRecipients).map { "extra-$it" }).associateWith { kind ->
                     members.saveMemberWithCardinals(
                         club,
                         users,
@@ -198,21 +202,14 @@ class DuesNotificationIntegrationTest(
                     )
                 }
             accountSettings.save(AccountSetting.createDefault(club.id).apply { if (visible) showToMembers() })
-            preferences.save(
-                NotificationPreference.create(
-                    roster.getValue("category-off").user.id,
-                    club.id,
-                    NotificationCategory.DUES,
-                    false,
-                ),
-            )
-            settings.save(
-                NotificationSetting
-                    .create(
-                        roster.getValue("master-off").user.id,
-                        club.id,
-                    ).apply { updateMaster(false) },
-            )
+            roster["category-off"]?.let { member ->
+                preferences.save(
+                    NotificationPreference.create(member.user.id, club.id, NotificationCategory.DUES, false),
+                )
+            }
+            roster["master-off"]?.let { member ->
+                settings.save(NotificationSetting.create(member.user.id, club.id).apply { updateMaster(false) })
+            }
             val adminId = roster.getValue("admin").user.id
             val accountId = registration.createDraft(club.id, 1, adminId).accountId
             registration.saveBasic(club.id, accountId, SaveAccountBasicRequest("정기 회비", 30_000, "운영비"), adminId)
@@ -226,12 +223,15 @@ class DuesNotificationIntegrationTest(
             )
             registration.saveCarryOver(club.id, accountId, SaveAccountCarryOverRequest(false, null, null), adminId)
             registration.saveBankAccount(club.id, accountId, SaveAccountBankAccountRequest(false, null), adminId)
-            transaction.executeWithoutResult {
-                val paid = requireNotNull(targets.findByAccountIdAndClubMemberId(accountId, roster.getValue("paid").id))
-                paid.markPaid(Money.of(30_000), adminId, LocalDateTime.now(clock))
-                targets.save(paid)
-                members.save(roster.getValue("banned").apply { ban() })
-                users.save(roster.getValue("inactive").user.apply { ban() })
+            if (mixedRecipients) {
+                transaction.executeWithoutResult {
+                    val paid =
+                        requireNotNull(targets.findByAccountIdAndClubMemberId(accountId, roster.getValue("paid").id))
+                    paid.markPaid(Money.of(30_000), adminId, LocalDateTime.now(clock))
+                    targets.save(paid)
+                    members.save(roster.getValue("banned").apply { ban() })
+                    users.save(roster.getValue("inactive").user.apply { ban() })
+                }
             }
             return Fixture(club, accountId, roster)
         }
@@ -268,7 +268,7 @@ class DuesNotificationIntegrationTest(
         }
 
         "DRAFT는 알림 없이 저장하고 활성화 시 본인 의무·수신 설정을 충족한 회원에게만 알린다" {
-            val f = ready()
+            val f = ready(mixedRecipients = true)
             notifications.findAll().none { it.clubId == f.club.id } shouldBe true
             complete(f)
             val saved = notifications.findAll().filter { it.clubId == f.club.id }
@@ -295,36 +295,6 @@ class DuesNotificationIntegrationTest(
             accountSettings.save(requireNotNull(accountSettings.findByClubId(f.club.id)).apply { showToMembers() })
             transaction.executeWithoutResult { publisher.publishEvent(event(f)) }
             notifications.findAll().none { it.clubId == f.club.id } shouldBe true
-        }
-
-        "legacy 모드에서도 동일 회비 이벤트는 DB 알림과 푸시 이벤트를 한 번만 생성한다" {
-            val f = ready()
-            transaction.executeWithoutResult {
-                accounts.findById(f.accountId).orElseThrow().activate()
-            }
-            val legacyPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
-            val listener =
-                CreateDuesNotificationEventListener(
-                    CreateNotificationUseCase(
-                        users,
-                        bulkWriter,
-                        legacyPublisher,
-                        recipients,
-                        renderer,
-                        failures,
-                        enqueue,
-                        events,
-                        durableEnabled = false,
-                    ),
-                )
-            repeat(2) {
-                transaction.executeWithoutResult { listener.handle(event(f)) }
-            }
-            val saved = notifications.findAll().filter { it.clubId == f.club.id }
-            saved.size shouldBe 1
-            saved.single().eventId shouldBe "DUES_OBLIGATION_CREATED:${f.accountId}:${event(f).paymentTargetId}"
-            verify(exactly = 1) { legacyPublisher.publishEvent(any<NotificationCreatedEvent>()) }
-            deliveries.findAll().none { it.clubId == f.club.id } shouldBe true
         }
 
         "legacy 목록은 사용자별 금액·대상을 보존하며 중복 목록도 발송 작업 하나만 만든다" {

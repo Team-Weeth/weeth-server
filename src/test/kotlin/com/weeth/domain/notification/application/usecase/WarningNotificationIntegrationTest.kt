@@ -164,7 +164,7 @@ class WarningNotificationIntegrationTest(
             val adminId: Long get() = roster.getValue("admin").user.id
         }
 
-        fun ready(): Fixture {
+        fun ready(recipientNames: List<String> = listOf("normal")): Fixture {
             val club =
                 clubs.save(
                     NotificationPreferenceTestFixture.createClub().apply {
@@ -173,7 +173,7 @@ class WarningNotificationIntegrationTest(
                 )
             val cardinal = cardinals.save(CardinalTestFixture.createCardinal(club = club, cardinalNumber = 1))
             val roster =
-                listOf("admin", "normal", "other", "category-off", "master-off").associateWith { kind ->
+                (listOf("admin") + recipientNames).associateWith { kind ->
                     members.saveMemberWithCardinals(
                         club,
                         users,
@@ -182,21 +182,14 @@ class WarningNotificationIntegrationTest(
                         role = if (kind == "admin") MemberRole.ADMIN else MemberRole.USER,
                     )
                 }
-            preferences.save(
-                NotificationPreference.create(
-                    roster.getValue("category-off").user.id,
-                    club.id,
-                    NotificationCategory.WARNING,
-                    false,
-                ),
-            )
-            settings.save(
-                NotificationSetting
-                    .create(
-                        roster.getValue("master-off").user.id,
-                        club.id,
-                    ).apply { updateMaster(false) },
-            )
+            roster["category-off"]?.let { member ->
+                preferences.save(
+                    NotificationPreference.create(member.user.id, club.id, NotificationCategory.WARNING, false),
+                )
+            }
+            roster["master-off"]?.let { member ->
+                settings.save(NotificationSetting.create(member.user.id, club.id).apply { updateMaster(false) })
+            }
             return Fixture(club, cardinal, roster)
         }
 
@@ -241,7 +234,7 @@ class WarningNotificationIntegrationTest(
             )
 
         "대상 본인과 수신 설정을 적용하고 앱에는 사유를, PUSH에는 일반 문구만 저장하며 중복을 막는다" {
-            val f = ready()
+            val f = ready(listOf("normal", "category-off", "master-off"))
             assign(f, listOf("normal", "category-off", "master-off"))
             val original = rows(f).single { it.clubMember.id == f.roster.getValue("normal").id }
             val app = notifications.findAll().single { it.clubId == f.club.id }
@@ -347,7 +340,7 @@ class WarningNotificationIntegrationTest(
         }
 
         "durable 재시도 전 삭제·회원 퇴출·기능 비활성화를 재검증하고 잘못된 소유자나 원본 유형을 거부한다" {
-            val f = ready()
+            val f = ready(listOf("normal", "other"))
             assign(f, listOf("normal", "other", "admin"))
             f.roster.values
                 .take(3)

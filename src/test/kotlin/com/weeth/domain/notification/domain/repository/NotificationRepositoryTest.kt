@@ -2,11 +2,9 @@ package com.weeth.domain.notification.domain.repository
 
 import com.weeth.config.TestContainersConfig
 import com.weeth.domain.notification.domain.entity.NotificationToken
-import com.weeth.domain.notification.domain.entity.UserNotification
 import com.weeth.domain.notification.domain.enums.NotificationPlatform
-import com.weeth.domain.notification.domain.enums.NotificationReferenceType
-import com.weeth.domain.notification.domain.enums.NotificationType
 import com.weeth.domain.notification.domain.port.UserNotificationBulkWriter
+import com.weeth.domain.notification.fixture.UserNotificationTestFixture
 import com.weeth.domain.notification.infrastructure.JdbcUserNotificationBulkWriterAdapter
 import com.weeth.domain.user.domain.repository.UserRepository
 import com.weeth.domain.user.fixture.UserTestFixture
@@ -121,8 +119,8 @@ class NotificationRepositoryTest(
 
             userNotificationBulkWriter.saveAll(
                 listOf(
-                    createNoticeNotification(user1, postId = 300L),
-                    createNoticeNotification(user2, postId = 300L),
+                    UserNotificationTestFixture.createNotice(user1, postId = 300L),
+                    UserNotificationTestFixture.createNotice(user2, postId = 300L),
                 ),
             )
 
@@ -130,21 +128,4 @@ class NotificationRepositoryTest(
 
             result.map { it.user.id } shouldContainExactlyInAnyOrder listOf(user1.id, user2.id)
         }
-    }) {
-    private companion object {
-        fun createNoticeNotification(
-            user: com.weeth.domain.user.domain.entity.User,
-            postId: Long,
-        ): UserNotification =
-            UserNotification.create(
-                user = user,
-                type = NotificationType.NOTICE_CREATED,
-                title = "새 공지가 등록되었습니다",
-                body = "중간고사 기간 공지",
-                targetPath = "/clubs/1/boards/10/posts/$postId",
-                clubId = 1L,
-                referenceType = NotificationReferenceType.POST,
-                referenceId = postId,
-            )
-    }
-}
+    })

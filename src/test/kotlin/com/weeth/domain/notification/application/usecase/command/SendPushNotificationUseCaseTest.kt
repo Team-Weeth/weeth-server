@@ -1,20 +1,16 @@
 package com.weeth.domain.notification.application.usecase.command
 
-import com.weeth.domain.notification.application.event.NotificationCreatedEvent
-import com.weeth.domain.notification.application.usecase.command.ManageNotificationTokenUseCase
 import com.weeth.domain.notification.domain.enums.NotificationPlatform
-import com.weeth.domain.notification.domain.enums.NotificationReferenceType
 import com.weeth.domain.notification.domain.enums.NotificationType
 import com.weeth.domain.notification.domain.port.PushNotificationSenderPort
 import com.weeth.domain.notification.domain.repository.NotificationTokenReader
 import com.weeth.domain.notification.domain.service.DuesNotificationPolicy
 import com.weeth.domain.notification.domain.service.NotificationRecipientPolicy
 import com.weeth.domain.notification.domain.service.WarningNotificationPolicy
-import com.weeth.domain.notification.domain.vo.NotificationContent
 import com.weeth.domain.notification.domain.vo.PushNotificationCommand
 import com.weeth.domain.notification.domain.vo.PushNotificationResult
 import com.weeth.domain.notification.domain.vo.PushTarget
-import com.weeth.domain.notification.domain.vo.RenderedNotification
+import com.weeth.domain.notification.fixture.NotificationCreatedEventTestFixture
 import io.kotest.core.spec.style.StringSpec
 import io.mockk.clearMocks
 import io.mockk.every
@@ -47,7 +43,7 @@ class SendPushNotificationUseCaseTest :
         "삭제되거나 무효인 경고는 토큰 조회와 발송을 하지 않는다" {
             every { warningPolicy.filterEligibleUserIds(any(), any(), any(), any()) } returns emptyList()
 
-            useCase.execute(createWarningEvent())
+            useCase.execute(NotificationCreatedEventTestFixture.createWarning())
 
             verify(exactly = 1) {
                 warningPolicy.filterEligibleUserIds(NotificationType.WARNING_ASSIGNED, 62L, 100L, listOf(2L))
@@ -63,7 +59,7 @@ class SendPushNotificationUseCaseTest :
             every { tokenReader.findActiveTargetsByUserIds(listOf(2L)) } returns listOf(target)
             every { sender.sendMulticast(any()) } returns PushNotificationResult(listOf("invalid"))
 
-            useCase.execute(createEvent())
+            useCase.execute(NotificationCreatedEventTestFixture.createNotice())
 
             verify {
                 sender.sendMulticast(
@@ -79,14 +75,14 @@ class SendPushNotificationUseCaseTest :
         "활성 푸시 대상이 없으면 발송하지 않는다" {
             every { tokenReader.findActiveTargetsByUserIds(listOf(2L)) } returns emptyList()
 
-            useCase.execute(createEvent())
+            useCase.execute(NotificationCreatedEventTestFixture.createNotice())
 
             verify(exactly = 0) { sender.sendMulticast(any()) }
         }
 
         "생성 후 OFF 또는 탈퇴로 대상이 제외되면 토큰 조회와 실제 발송을 생략한다" {
             every { recipients.filterEligibleUserIds(any(), any(), any()) } returns emptyList()
-            useCase.execute(createEvent())
+            useCase.execute(NotificationCreatedEventTestFixture.createNotice())
             verify(exactly = 0) {
                 tokenReader.findActiveTargetsByUserIds(any())
                 sender.sendMulticast(any())
@@ -96,42 +92,7 @@ class SendPushNotificationUseCaseTest :
         "발송 직전 재검증을 통과한 사용자만 토큰을 조회한다" {
             every { recipients.filterEligibleUserIds(any(), any(), any()) } returns listOf(2L)
             every { tokenReader.findActiveTargetsByUserIds(listOf(2L)) } returns emptyList()
-            useCase.execute(createEvent().copy(targetUserIds = listOf(2L, 3L)))
+            useCase.execute(NotificationCreatedEventTestFixture.createNotice(targetUserIds = listOf(2L, 3L)))
             verify(exactly = 1) { tokenReader.findActiveTargetsByUserIds(listOf(2L)) }
         }
-    }) {
-    private companion object {
-        fun createWarningEvent() =
-            createEvent().copy(
-                content =
-                    NotificationContent.create(
-                        type = NotificationType.WARNING_ASSIGNED,
-                        title = "경고 알림",
-                        body = "경고가 부여되었습니다",
-                        targetPath = "/clubs/10/penalties",
-                        clubId = 62L,
-                        referenceType = NotificationReferenceType.PENALTY,
-                        referenceId = 100L,
-                        data = mapOf("referenceType" to "PENALTY"),
-                    ),
-            )
-
-        fun createEvent() =
-            NotificationCreatedEvent(
-                pushMessage = RenderedNotification("생성 당시 푸시 제목", "생성 당시 푸시 본문", 1),
-                eventId = "NOTICE_CREATED:62:100",
-                content =
-                    NotificationContent.create(
-                        type = NotificationType.NOTICE_CREATED,
-                        title = "새 공지가 등록되었습니다",
-                        body = "공지",
-                        targetPath = "/clubs/10/boards/10/posts/100",
-                        clubId = 62L,
-                        referenceType = NotificationReferenceType.POST,
-                        referenceId = 100L,
-                        data = mapOf("referenceType" to "POST"),
-                    ),
-                targetUserIds = listOf(2L),
-            )
-    }
-}
+    })
