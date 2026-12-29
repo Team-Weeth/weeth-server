@@ -1,7 +1,6 @@
 package com.weeth.domain.notification.infrastructure
 
-import com.weeth.domain.notification.domain.entity.UserNotification
-import com.weeth.domain.notification.domain.enums.NotificationType
+import com.weeth.domain.notification.fixture.UserNotificationTestFixture
 import com.weeth.domain.user.fixture.UserTestFixture
 import io.kotest.core.spec.style.StringSpec
 import io.mockk.clearMocks
@@ -23,7 +22,7 @@ class JdbcUserNotificationBulkWriterAdapterTest :
         "알림을 500건 단위의 multi-row INSERT로 저장한다" {
             every { jdbcTemplate.update(any<String>(), any<PreparedStatementSetter>()) } returns 1
             val user = UserTestFixture.createActiveUser1(1L)
-            val notifications = List(501) { createNotification(user) }
+            val notifications = List(501) { UserNotificationTestFixture.createNotice(user, clubId = 62L) }
 
             adapter.saveAll(notifications)
 
@@ -34,26 +33,8 @@ class JdbcUserNotificationBulkWriterAdapterTest :
             val setter = slot<PreparedStatementSetter>()
             val statement = mockk<PreparedStatement>(relaxed = true)
             every { jdbcTemplate.update(match<String> { "template_version" in it }, capture(setter)) } returns 1
-            adapter.saveAll(listOf(createNotification(UserTestFixture.createActiveUser1(1L), 3)))
+            adapter.saveAll(listOf(UserNotificationTestFixture.createNotice(templateVersion = 3)))
             setter.captured.setValues(statement)
             verify { statement.setInt(11, 3) }
         }
-    }) {
-    private companion object {
-        fun createNotification(
-            user: com.weeth.domain.user.domain.entity.User,
-            templateVersion: Int? = null,
-        ): UserNotification =
-            UserNotification.create(
-                user = user,
-                type = NotificationType.NOTICE_CREATED,
-                title = "새 공지가 등록되었습니다",
-                body = "중간고사 기간 공지",
-                targetPath = "/clubs/10/boards/10/posts/100",
-                clubId = 62L,
-                referenceType = com.weeth.domain.notification.domain.enums.NotificationReferenceType.POST,
-                referenceId = 100L,
-                templateVersion = templateVersion,
-            )
-    }
-}
+    })

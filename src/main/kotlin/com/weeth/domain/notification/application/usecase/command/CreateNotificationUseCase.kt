@@ -176,7 +176,8 @@ class CreateNotificationUseCase(
     }
 
     private fun requiresDeduplication(request: NotificationRequest): Boolean =
-        durableEnabled || request.type == NotificationType.DUES_OBLIGATION_CREATED
+        durableEnabled ||
+            request.type in setOf(NotificationType.DUES_OBLIGATION_CREATED, NotificationType.WARNING_ASSIGNED)
 
     private data class PreparedNotification(
         val notifications: List<UserNotification>,

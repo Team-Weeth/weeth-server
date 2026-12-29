@@ -2,9 +2,8 @@ package com.weeth.domain.notification.application.usecase.command
 
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.notification.application.exception.NotificationNotFoundException
-import com.weeth.domain.notification.domain.entity.UserNotification
-import com.weeth.domain.notification.domain.enums.NotificationType
 import com.weeth.domain.notification.domain.repository.UserNotificationRepository
+import com.weeth.domain.notification.fixture.UserNotificationTestFixture
 import com.weeth.domain.user.fixture.UserTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -27,7 +26,10 @@ class ManageNotificationUseCaseTest :
 
         describe("markRead") {
             it("현재 사용자 소유 알림을 읽음 처리한다") {
-                val notification = createNotification(userId = 10L)
+                val notification =
+                    UserNotificationTestFixture.createNotice(
+                        user = UserTestFixture.createActiveUser1(10L),
+                    )
                 every { userNotificationRepository.findByUserIdAndClubIdAndId(10L, 1L, 100L) } returns notification
 
                 useCase.markRead(clubId = 1L, userId = 10L, notificationId = 100L)
@@ -56,18 +58,4 @@ class ManageNotificationUseCaseTest :
                 verify(exactly = 1) { userNotificationRepository.markAllReadByUserIdAndClubId(eq(10L), eq(1L), any()) }
             }
         }
-    }) {
-    private companion object {
-        fun createNotification(userId: Long): UserNotification =
-            UserNotification.create(
-                user = UserTestFixture.createActiveUser1(userId),
-                type = NotificationType.NOTICE_CREATED,
-                title = "새 공지가 등록되었습니다",
-                body = "중간고사 기간 공지",
-                targetPath = "/clubs/1/boards/10/posts/100",
-                clubId = 1L,
-                referenceType = com.weeth.domain.notification.domain.enums.NotificationReferenceType.POST,
-                referenceId = 100L,
-            )
-    }
-}
+    })

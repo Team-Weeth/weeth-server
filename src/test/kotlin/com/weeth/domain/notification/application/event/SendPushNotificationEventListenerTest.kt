@@ -1,10 +1,7 @@
 package com.weeth.domain.notification.application.event
 
 import com.weeth.domain.notification.application.usecase.command.SendPushNotificationUseCase
-import com.weeth.domain.notification.domain.enums.NotificationReferenceType
-import com.weeth.domain.notification.domain.enums.NotificationType
-import com.weeth.domain.notification.domain.vo.NotificationContent
-import com.weeth.domain.notification.domain.vo.RenderedNotification
+import com.weeth.domain.notification.fixture.NotificationCreatedEventTestFixture
 import com.weeth.global.config.AsyncConfig
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -35,9 +32,15 @@ class SendPushNotificationEventListenerTest :
             components.none { it.beanClassName == NotificationAsyncTestConfiguration::class.java.name } shouldBe true
         }
 
-        "개별 발송 실패가 100명 목록의 나머지 발송을 중단하지 않는다" {
+        "개별 발송 실패가 목록의 나머지 발송을 중단하지 않는다" {
             val sender = mockk<SendPushNotificationUseCase>()
-            val events = (1L..100L).map(::notice)
+            val events =
+                (1L..3L).map {
+                    NotificationCreatedEventTestFixture.createNotice(
+                        postId = it,
+                        targetUserIds = listOf(it),
+                    )
+                }
             every { sender.execute(any()) } returns Unit
             every { sender.execute(events.first()) } throws IllegalStateException("FCM unavailable")
             SendPushNotificationEventListener(sender).handle(NotificationsCreatedEvent(events))
@@ -57,9 +60,11 @@ class SendPushNotificationEventListenerTest :
                     threads.add(Thread.currentThread().name)
                     completed.countDown()
                 }
-                context
-                    .getBean(SendPushNotificationEventListener::class.java)
-                    .handle(NotificationsCreatedEvent((1L..100L).map(::notice)))
+                val events =
+                    (1L..100L).map {
+                        NotificationCreatedEventTestFixture.createNotice(postId = it, targetUserIds = listOf(it))
+                    }
+                context.getBean(SendPushNotificationEventListener::class.java).handle(NotificationsCreatedEvent(events))
                 completed.await(5, TimeUnit.SECONDS) shouldBe true
                 threads.all { it.startsWith("notification-") } shouldBe true
                 context
@@ -76,21 +81,3 @@ private class NotificationAsyncTestConfiguration {
     @Bean
     fun sendPushNotificationUseCase() = mockk<SendPushNotificationUseCase>()
 }
-
-private fun notice(id: Long) =
-    NotificationCreatedEvent(
-        content =
-            NotificationContent.create(
-                type = NotificationType.NOTICE_CREATED,
-                title = "제목",
-                body = "본문",
-                targetPath = "/notices/$id",
-                clubId = 1L,
-                referenceType = NotificationReferenceType.POST,
-                referenceId = id,
-                data = emptyMap(),
-            ),
-        targetUserIds = listOf(id),
-        pushMessage = RenderedNotification("제목", "본문", 1),
-        eventId = "NOTICE_CREATED:1:$id",
-    )

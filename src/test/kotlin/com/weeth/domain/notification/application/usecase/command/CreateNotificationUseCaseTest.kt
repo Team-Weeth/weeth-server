@@ -6,6 +6,7 @@ import com.weeth.domain.notification.domain.entity.NotificationFailure
 import com.weeth.domain.notification.domain.entity.UserNotification
 import com.weeth.domain.notification.domain.enums.NotificationChannel
 import com.weeth.domain.notification.domain.enums.NotificationTemplateFailureReason
+import com.weeth.domain.notification.domain.enums.NotificationType
 import com.weeth.domain.notification.domain.port.NotificationTemplateProvider
 import com.weeth.domain.notification.domain.port.UserNotificationBulkWriter
 import com.weeth.domain.notification.domain.repository.NotificationEventRepository
@@ -70,6 +71,26 @@ class CreateNotificationUseCaseTest :
         }
 
         describe("사용자별 알림 일괄 생성") {
+            it("legacy 경고 목록도 동일 이벤트를 한 번만 선점하고 재전달 시 다시 생성하지 않는다") {
+                val request =
+                    NotificationRequestTestFixture.createNotice().copy(
+                        type = NotificationType.WARNING_ASSIGNED,
+                        eventId = "WARNING_ASSIGNED:62:100",
+                    )
+                val creation = NotificationCreation(request, listOf(2L))
+                val saved = slot<List<UserNotification>>()
+                every { events.claimIfAbsent(request.eventId, request.clubId) } returnsMany listOf(1, 0)
+                every { writer.saveAll(capture(saved)) } returns Unit
+
+                useCase.executeBatch(listOf(creation, creation))
+                useCase.executeBatch(listOf(creation))
+
+                saved.captured.single().eventId shouldBe request.eventId
+                verify(exactly = 2) { events.claimIfAbsent(request.eventId, request.clubId) }
+                verify(exactly = 1) { writer.saveAll(any()) }
+                verify(exactly = 1) { publisher.publishEvent(any<NotificationsCreatedEvent>()) }
+            }
+
             it("100명 수신 설정·사용자 조회와 앱 알림 저장을 한 번씩 하고 푸시 목록 이벤트 하나를 발행한다") {
                 val requests =
                     (1L..100L).map { id ->

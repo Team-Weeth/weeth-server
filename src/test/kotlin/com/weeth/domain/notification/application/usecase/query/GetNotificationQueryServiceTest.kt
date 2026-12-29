@@ -2,9 +2,8 @@ package com.weeth.domain.notification.application.usecase.query
 
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.notification.application.mapper.NotificationMapper
-import com.weeth.domain.notification.domain.entity.UserNotification
-import com.weeth.domain.notification.domain.enums.NotificationType
 import com.weeth.domain.notification.domain.repository.UserNotificationReader
+import com.weeth.domain.notification.fixture.UserNotificationTestFixture
 import com.weeth.domain.user.fixture.UserTestFixture
 import com.weeth.global.common.id.TsidBase62Encoder
 import io.kotest.core.spec.style.DescribeSpec
@@ -42,7 +41,10 @@ class GetNotificationQueryServiceTest :
 
         describe("findAll") {
             it("현재 사용자의 특정 동아리 알림 목록을 최신순 페이지 응답으로 조립한다") {
-                val notification = createNotification(userId = 10L)
+                val notification =
+                    UserNotificationTestFixture.createNotice(
+                        user = UserTestFixture.createActiveUser1(10L),
+                    )
                 val pageable = PageRequest.of(0, 20)
                 every {
                     userNotificationReader.findAllByUserIdAndClubIdOrderByCreatedAtDesc(
@@ -71,18 +73,4 @@ class GetNotificationQueryServiceTest :
                 }
             }
         }
-    }) {
-    private companion object {
-        fun createNotification(userId: Long): UserNotification =
-            UserNotification.create(
-                user = UserTestFixture.createActiveUser1(userId),
-                type = NotificationType.NOTICE_CREATED,
-                title = "새 공지가 등록되었습니다",
-                body = "중간고사 기간 공지",
-                targetPath = "/clubs/1/boards/10/posts/100",
-                clubId = 1L,
-                referenceType = com.weeth.domain.notification.domain.enums.NotificationReferenceType.POST,
-                referenceId = 100L,
-            )
-    }
-}
+    })
