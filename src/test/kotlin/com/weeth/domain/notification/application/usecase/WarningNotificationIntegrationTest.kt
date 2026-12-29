@@ -91,7 +91,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-@DataJpaTest(properties = ["notification.dispatch.enabled=true"])
+@DataJpaTest(properties = ["weeth.notification.enabled=true", "notification.dispatch.enabled=true"])
 @Import(
     TestContainersConfig::class,
     SavePenaltyUseCase::class,
