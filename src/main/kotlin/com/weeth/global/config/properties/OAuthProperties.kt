@@ -28,6 +28,7 @@ data class OAuthProperties(
     data class AppleProperties(
         @field:NotBlank
         val clientId: String,
+        val appBundleId: String? = null,
         @field:NotBlank
         val teamId: String,
         @field:NotBlank
@@ -42,5 +43,9 @@ data class OAuthProperties(
         val privateKeyPath: String,
         @field:NotBlank
         val frontendRedirectUri: String,
-    )
+    ) {
+        /** 웹(Services ID)과 앱(Bundle ID) 모두 유효한 audience로 허용 */
+        val allowedAudiences: Set<String>
+            get() = setOfNotNull(clientId, appBundleId?.takeIf { it.isNotBlank() })
+    }
 }

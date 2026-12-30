@@ -209,8 +209,8 @@ class AppleAuthService(
                 throw AppleAuthenticationException()
             }
 
-            audiences.isEmpty() || !audiences.contains(appleProperties.clientId) -> {
-                log.warn("유효하지 않은 audience: {}. 기대값: {}", audiences, appleProperties.clientId)
+            audiences.isEmpty() || audiences.none { it in appleProperties.allowedAudiences } -> {
+                log.warn("유효하지 않은 audience: {}. 허용값: {}", audiences, appleProperties.allowedAudiences)
                 throw AppleAuthenticationException()
             }
 
