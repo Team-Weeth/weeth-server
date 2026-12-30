@@ -13,7 +13,10 @@ class KakaoSocialAuthAdapter(
 ) : SocialAuthPort {
     override fun provider(): SocialProvider = SocialProvider.KAKAO
 
-    override fun authenticate(authCode: String): SocialAuthResult {
+    override fun authenticate(
+        authCode: String,
+        nativeApp: Boolean,
+    ): SocialAuthResult {
         val kakaoToken = kakaoAuthService.getKakaoToken(authCode)
         val userInfo = kakaoAuthService.getUserInfo(kakaoToken.accessToken)
         val account = userInfo.kakaoAccount

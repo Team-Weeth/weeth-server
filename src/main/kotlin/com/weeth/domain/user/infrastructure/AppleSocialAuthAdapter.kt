@@ -13,8 +13,11 @@ class AppleSocialAuthAdapter(
 ) : SocialAuthPort {
     override fun provider(): SocialProvider = SocialProvider.APPLE
 
-    override fun authenticate(authCode: String): SocialAuthResult {
-        val appleToken = appleAuthService.getAppleToken(authCode)
+    override fun authenticate(
+        authCode: String,
+        nativeApp: Boolean,
+    ): SocialAuthResult {
+        val appleToken = appleAuthService.getAppleToken(authCode, nativeApp)
         val userInfo = appleAuthService.verifyAndDecodeIdToken(appleToken.idToken)
         return toSocialAuthResult(userInfo)
     }
