@@ -1,6 +1,7 @@
 package com.weeth.global.config
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.weeth.domain.minigame.domain.port.WaxGroupRankingPort
 import com.weeth.domain.minigame.domain.port.WaxRankingPort
 import com.weeth.domain.minigame.presentation.WaxWebSocketHandler
 import com.weeth.global.config.properties.WaxProperties
@@ -24,8 +25,9 @@ class WaxWebSocketConfig(
     private val properties: WaxProperties,
     meterRegistry: MeterRegistry,
     ranking: WaxRankingPort,
+    groupRanking: WaxGroupRankingPort,
 ) : WebSocketConfigurer {
-    private val handler = WaxWebSocketHandler(objectMapper, properties, meterRegistry, ranking)
+    private val handler = WaxWebSocketHandler(objectMapper, properties, meterRegistry, ranking, groupRanking)
 
     @Bean(destroyMethod = "close")
     fun waxWebSocketHandler() = handler

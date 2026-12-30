@@ -1,6 +1,7 @@
 package com.weeth.global.config
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.weeth.domain.minigame.domain.port.WaxGroupRankingPort
 import com.weeth.domain.minigame.domain.port.WaxRankingPort
 import com.weeth.domain.minigame.presentation.WaxWebSocketHandler
 import com.weeth.global.config.properties.WaxProperties
@@ -29,6 +30,9 @@ class WaxWebSocketConfigTest :
 
             @Bean
             fun waxRankingPort() = mockk<WaxRankingPort>(relaxed = true)
+
+            @Bean
+            fun waxGroupRankingPort() = mockk<WaxGroupRankingPort>(relaxed = true)
         }
 
         val runner =

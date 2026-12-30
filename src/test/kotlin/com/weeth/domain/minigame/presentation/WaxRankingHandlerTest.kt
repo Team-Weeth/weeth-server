@@ -2,7 +2,10 @@ package com.weeth.domain.minigame.presentation
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.weeth.domain.minigame.domain.port.WaxGroupRankingPort
 import com.weeth.domain.minigame.domain.port.WaxRankingPort
+import com.weeth.domain.minigame.domain.vo.WaxGroupId
+import com.weeth.domain.minigame.domain.vo.WaxGroupScore
 import com.weeth.domain.minigame.domain.vo.WaxLayout
 import com.weeth.domain.minigame.domain.vo.WaxNickname
 import com.weeth.domain.minigame.domain.vo.WaxPlayerToken
@@ -28,10 +31,12 @@ class WaxRankingHandlerTest :
     StringSpec({
         val mapper = jacksonObjectMapper()
         val ranking = mockk<WaxRankingPort>(relaxed = true)
+        val groupRanking = mockk<WaxGroupRankingPort>(relaxed = true)
+        val groupId = WaxGroupId("a1b2c3d4e5f6")
         val token = WaxPlayerToken("3f2b8c1e-6a4d-4e2b-9c1f-7d8e9a0b1c2d")
         val room = WaxLayout.DEFAULT.room(1)
 
-        beforeTest { clearMocks(ranking) }
+        beforeTest { clearMocks(ranking, groupRanking) }
 
         class Client(
             id: String,
@@ -69,7 +74,7 @@ class WaxRankingHandlerTest :
             properties: WaxProperties = WaxProperties(),
             block: (WaxWebSocketHandler) -> Unit,
         ) {
-            val handler = WaxWebSocketHandler(mapper, properties, ranking = ranking)
+            val handler = WaxWebSocketHandler(mapper, properties, ranking = ranking, groupRanking = groupRanking)
             try {
                 block(handler)
             } finally {
@@ -213,6 +218,86 @@ class WaxRankingHandlerTest :
             handler.breakWax(client)
             handler.close()
             verify(atLeast = 1) { ranking.record(match { it.tokenHash == token.hash() && it.brokenWaxes > 0 }) }
+        }
+
+        "그룹 링크로 들어와 깨면 전체 랭킹과 그룹 랭킹에 함께 넘기고, 전체 저장이 실패해도 그룹에는 남긴다" {
+            every { ranking.record(any()) } throws IllegalStateException("redis down")
+            withHandler { handler ->
+                val client = Client("1")
+                handler.afterConnectionEstablished(client.session)
+                handler.send(
+                    client,
+                    """{"type":"join","name":"왁뿌볼고수","token":"${token.value}","groupId":"${groupId.value}"}""",
+                )
+                handler.breakWax(client)
+                val cracks = client.bigCracks()
+                verify(timeout = 2000) { ranking.record(match { it.brokenWaxes == cracks }) }
+                verify(timeout = 2000) {
+                    groupRanking.record(
+                        match {
+                            it.groupId == groupId && it.tokenHash == token.hash() &&
+                                it.name == "왁뿌볼고수" && it.brokenWaxes == cracks
+                        },
+                    )
+                }
+            }
+        }
+
+        "그룹 저장을 다시 시도해도 같은 판 번호를 쓰고, 새로 들어온 판은 다른 번호를 쓴다" {
+            val scores = CopyOnWriteArrayList<WaxGroupScore>()
+            every { groupRanking.record(any()) } answers {
+                scores.add(firstArg())
+                if (scores.size == 1) throw IllegalStateException("redis down")
+            }
+            repeat(2) { round ->
+                withHandler { handler ->
+                    val client = Client("$round")
+                    handler.afterConnectionEstablished(client.session)
+                    handler.send(client, """{"type":"join","token":"${token.value}","groupId":"${groupId.value}"}""")
+                    handler.breakWax(client)
+                }
+            }
+            scores[0] shouldBe scores[1]
+            scores.map { it.playId }.distinct().size shouldBe 2
+        }
+
+        "게임 도중 그룹을 정하면 이미 깬 왁스를 그룹에만 넘기고, 그 뒤 다른 그룹으로는 바꾸지 않는다" {
+            withHandler { handler ->
+                val client = Client("1")
+                handler.afterConnectionEstablished(client.session)
+                handler.send(client, """{"type":"join","token":"${token.value}"}""")
+                handler.breakWax(client)
+                handler.send(client, """{"type":"stand"}""")
+                Thread.sleep(200)
+                val cracks = client.bigCracks()
+                verify(timeout = 2000) { ranking.record(match { it.brokenWaxes == cracks }) }
+                verify(exactly = 0) { groupRanking.record(any()) }
+                clearMocks(ranking)
+
+                handler.send(client, """{"type":"group","groupId":"${groupId.value}"}""")
+                handler.send(client, """{"type":"group","groupId":"ffffffffffff"}""")
+
+                verify(timeout = 2000) {
+                    groupRanking.record(match { it.groupId == groupId && it.brokenWaxes == cracks })
+                }
+                verify(exactly = 0) { groupRanking.record(match { it.groupId != groupId }) }
+                // 전체 랭킹에 다시 넘기면 자정이 지난 판에서 어제 깬 왁스가 오늘 기록이 된다.
+                verify(exactly = 0) { ranking.record(any()) }
+            }
+        }
+
+        "그룹 id가 없거나 형식이 틀려도 입장하고 전체 랭킹에만 기록한다" {
+            listOf("", ""","groupId":"bad!"""", ""","groupId":12""").forEach { group ->
+                withHandler { handler ->
+                    val client = Client("1")
+                    handler.afterConnectionEstablished(client.session)
+                    handler.send(client, """{"type":"join","token":"${token.value}"$group}""")
+                    client.await { it["type"]?.asText() == "welcome" }
+                    handler.breakWax(client)
+                }
+            }
+            verify(atLeast = 3) { ranking.record(any()) }
+            verify(exactly = 0) { groupRanking.record(any()) }
         }
 
         "토큰이 없거나 형식이 틀리거나 깬 왁스가 없으면 기록하지 않는다" {
