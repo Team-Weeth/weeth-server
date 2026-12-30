@@ -183,13 +183,9 @@ class ClubMember(
     /**
      * 화면에 보여 줄 멤버 사진의 storageKey.
      *
-     * 멀티프로필 도입 이후 사진은 [userProfile]에 저장되고, [profileImageStorageKey]는 그 이전 데이터다.
-     * 사진을 지우면 [userProfile]만 비워지므로, 지운 사진이 다시 보이지 않게 프로필이 없는 멤버만 이전 사진을 쓴다.
+     * [userProfile]의 사진만 쓰고, 없으면 null이다. [profileImageStorageKey]는 멀티프로필 도입 이전 데이터라 쓰지 않는다.
      */
-    fun currentProfileImageStorageKey(): String? {
-        val profile = userProfile ?: return profileImageStorageKey
-        return profile.profileImageStorageKey
-    }
+    fun currentProfileImageStorageKey(): String? = userProfile?.profileImageStorageKey
 
     fun updateProfileImageUrl(storageKey: String?) {
         val trimmed = storageKey?.trim()?.takeIf { it.isNotBlank() }

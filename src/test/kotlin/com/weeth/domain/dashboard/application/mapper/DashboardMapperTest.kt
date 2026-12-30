@@ -62,20 +62,17 @@ class DashboardMapperTest :
                 response.bio shouldBe "프로필 소개글"
             }
 
-            it("사용 중인 멀티프로필이 없으면 기본 사용자 정보와 레거시 bio로 반환한다") {
+            it("사용 중인 멀티프로필이 없으면 기본 사용자 정보와 레거시 bio를 반환하고 사진은 null이다") {
                 val user = UserTestFixture.createActiveUser1(10L)
                 val member = ClubTestFixture.createClubMember(user = user)
                 member.updateProfileImageUrl("CLUB_MEMBER_PROFILE/default.png")
                 member.updateBio("레거시 소개글")
 
-                every { fileAccessUrlPort.resolve("CLUB_MEMBER_PROFILE/default.png") } returns
-                    "https://cdn/default-profile.png"
-
                 val response = mapper.toMyInfoResponse(member)
 
                 response.userInfo.id shouldBe 10L
                 response.userInfo.name shouldBe "적순"
-                response.userInfo.profileImageUrl shouldBe "https://cdn/default-profile.png"
+                response.userInfo.profileImageUrl shouldBe null
                 response.userInfo.role shouldBe MemberRole.USER
                 response.bio shouldBe "레거시 소개글"
             }

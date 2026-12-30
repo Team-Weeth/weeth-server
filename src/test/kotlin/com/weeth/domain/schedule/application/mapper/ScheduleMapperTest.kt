@@ -183,7 +183,7 @@ class ScheduleMapperTest :
                 ?.map { it.clubMemberId } shouldBe listOf(5L)
         }
 
-        "참석자 사진은 멀티프로필 사진이고, 프로필이 없는 멤버만 기존 멤버 사진을 쓴다" {
+        "참석자 사진은 멀티프로필 사진이고, 없으면 기존 멤버 사진 대신 null이다" {
             val session = SessionTestFixture.createSession(club = club)
             val attendances =
                 listOf(
@@ -196,7 +196,7 @@ class ScheduleMapperTest :
             val attendees = mapper.toAdminDetailResponse(session, null, attendances).attendees.orEmpty()
 
             attendees.map { it.profileImageUrl } shouldBe
-                listOf("https://cdn/profile.png", "https://cdn/legacy.png", null)
+                listOf("https://cdn/profile.png", null, null)
             attendees.map { it.clubMemberId } shouldBe listOf(5L, 5L, 5L)
         }
     })

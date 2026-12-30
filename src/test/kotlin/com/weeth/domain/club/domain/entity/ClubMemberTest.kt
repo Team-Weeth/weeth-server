@@ -44,10 +44,10 @@ class ClubMemberTest :
             member.memberStatus shouldBe MemberStatus.ACTIVE
         }
 
-        "currentProfileImageStorageKey — 프로필이 있으면 프로필 사진을, 없으면 이전 멤버 사진을 쓴다" {
+        "currentProfileImageStorageKey — 프로필 사진을 쓰고, 프로필이 없으면 이전 멤버 사진 대신 null을 반환한다" {
             val member = ClubMember(club = club, user = user).apply { updateProfileImageUrl("legacy.png") }
 
-            member.currentProfileImageStorageKey() shouldBe "legacy.png"
+            member.currentProfileImageStorageKey() shouldBe null
 
             val profile = UserProfile.create(user = user, name = "프로필", profileImageStorageKey = "profile.png")
             member.assignProfile(profile)

@@ -19,6 +19,7 @@ import com.weeth.domain.club.domain.repository.ClubMemberReader
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.club.fixture.ClubTestFixture
 import com.weeth.domain.file.domain.port.FileAccessUrlPort
+import com.weeth.domain.user.domain.entity.UserProfile
 import com.weeth.domain.user.fixture.UserTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -135,7 +136,7 @@ class GetAccountDashboardQueryServiceTest :
                         .createClubMember(
                             club = account.club,
                             user = UserTestFixture.createActiveUser1(id = 5L),
-                        ).also { it.updateProfileImageUrl("profiles/5.png") }
+                        ).also { it.assignProfile(UserProfile.create(it.user, "적순", "profiles/5.png")) }
                 every { clubMemberReader.findByClubIdAndUserId(account.club.id, 5L) } returns modifierMember
                 every { fileAccessUrlPort.resolve("profiles/5.png") } returns "https://cdn.test/profiles/5.png"
 
