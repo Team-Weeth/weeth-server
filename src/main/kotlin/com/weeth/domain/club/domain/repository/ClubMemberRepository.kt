@@ -411,6 +411,7 @@ interface ClubMemberRepository :
         SELECT cm
         FROM ClubMember cm
         JOIN FETCH cm.user user
+        LEFT JOIN FETCH cm.userProfile
         WHERE cm.club.id = :clubId
         AND cm.memberStatus = com.weeth.domain.club.domain.enums.MemberStatus.ACTIVE
         AND EXISTS (
@@ -449,6 +450,7 @@ interface ClubMemberRepository :
         SELECT cm
         FROM ClubMember cm
         JOIN FETCH cm.user user
+        LEFT JOIN FETCH cm.userProfile
         WHERE cm.club.id = :clubId
         AND cm.memberStatus = com.weeth.domain.club.domain.enums.MemberStatus.ACTIVE
         AND EXISTS (

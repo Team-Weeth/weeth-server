@@ -3,6 +3,7 @@ package com.weeth.domain.session.application.usecase.query
 import com.weeth.domain.cardinal.application.exception.CardinalNotFoundException
 import com.weeth.domain.cardinal.domain.repository.CardinalReader
 import com.weeth.domain.cardinal.fixture.CardinalTestFixture
+import com.weeth.domain.club.domain.repository.ClubMemberReader
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.club.fixture.ClubMemberTestFixture
@@ -14,6 +15,7 @@ import com.weeth.domain.session.application.exception.SessionPeriodIncompleteExc
 import com.weeth.domain.session.application.mapper.SessionMapper
 import com.weeth.domain.session.domain.repository.SessionRepository
 import com.weeth.domain.session.fixture.SessionTestFixture
+import com.weeth.domain.user.fixture.UserTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -30,6 +32,7 @@ class GetSessionQueryServiceTest :
     DescribeSpec({
         val sessionRepository = mockk<SessionRepository>()
         val cardinalReader = mockk<CardinalReader>()
+        val clubMemberReader = mockk<ClubMemberReader>()
         val clubMemberPolicy = mockk<ClubMemberPolicy>(relaxed = true)
         val clubPermissionPolicy = mockk<ClubPermissionPolicy>(relaxed = true)
         val sessionMapper = mockk<SessionMapper>()
@@ -37,6 +40,7 @@ class GetSessionQueryServiceTest :
             GetSessionQueryService(
                 sessionRepository,
                 cardinalReader,
+                clubMemberReader,
                 clubMemberPolicy,
                 clubPermissionPolicy,
                 sessionMapper,
@@ -46,7 +50,14 @@ class GetSessionQueryServiceTest :
         val userId = 10L
 
         beforeTest {
-            clearMocks(sessionRepository, cardinalReader, clubMemberPolicy, clubPermissionPolicy, sessionMapper)
+            clearMocks(
+                sessionRepository,
+                cardinalReader,
+                clubMemberReader,
+                clubMemberPolicy,
+                clubPermissionPolicy,
+                sessionMapper,
+            )
         }
 
         describe("findSession") {
@@ -70,17 +81,20 @@ class GetSessionQueryServiceTest :
                 val result = queryService.findSession(clubId, userId, 1L)
 
                 result shouldBe response
-                verify(exactly = 0) { sessionMapper.toResponse(any()) }
+                verify(exactly = 0) { sessionMapper.toResponse(any(), any()) }
             }
 
-            it("일반 멤버는 일반 응답을 반환한다") {
-                val session = SessionTestFixture.createSession()
+            it("일반 멤버는 작성자의 멤버 기록으로 만든 일반 응답을 반환한다") {
+                val creator = UserTestFixture.createActiveUser1(id = 20L)
+                val creatorMember = ClubMemberTestFixture.createActiveMember(id = 5L, user = creator)
+                val session = SessionTestFixture.createSession(user = creator)
                 val member = ClubMemberTestFixture.createActiveMember()
                 val response = mockk<SessionResponse>()
 
                 every { clubMemberPolicy.getActiveMember(clubId, userId) } returns member
                 every { sessionRepository.findByIdAndClubId(1L, clubId) } returns session
-                every { sessionMapper.toResponse(session) } returns response
+                every { clubMemberReader.findByClubIdAndUserId(clubId, 20L) } returns creatorMember
+                every { sessionMapper.toResponse(session, creatorMember) } returns response
 
                 val result = queryService.findSession(clubId, userId, 1L)
 

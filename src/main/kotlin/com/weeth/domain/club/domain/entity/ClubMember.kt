@@ -180,6 +180,13 @@ class ClubMember(
         penaltyCount = count
     }
 
+    /**
+     * 화면에 보여 줄 멤버 사진의 storageKey.
+     *
+     * [userProfile]의 사진만 쓰고, 없으면 null이다. [profileImageStorageKey]는 멀티프로필 도입 이전 데이터라 쓰지 않는다.
+     */
+    fun currentProfileImageStorageKey(): String? = userProfile?.profileImageStorageKey
+
     fun updateProfileImageUrl(storageKey: String?) {
         val trimmed = storageKey?.trim()?.takeIf { it.isNotBlank() }
         require((trimmed?.length ?: 0) <= 500) { "프로필 이미지 storageKey는 500자 이하여야 합니다." }

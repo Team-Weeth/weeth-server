@@ -4,6 +4,7 @@ import com.weeth.domain.club.domain.entity.Club
 import com.weeth.domain.club.fixture.ClubTestFixture
 import com.weeth.domain.schedule.domain.entity.Event
 import com.weeth.domain.schedule.domain.entity.ScheduleCalendar
+import com.weeth.domain.user.domain.entity.User
 import org.springframework.test.util.ReflectionTestUtils
 import java.time.LocalDateTime
 
@@ -18,6 +19,7 @@ object ScheduleTestFixture {
         start: LocalDateTime = LocalDateTime.of(2026, 3, 1, 10, 0),
         end: LocalDateTime = LocalDateTime.of(2026, 3, 1, 12, 0),
         calendar: ScheduleCalendar = ScheduleCalendarTestFixture.createDefaultCalendar(club = club),
+        user: User? = null,
     ): Event {
         val event =
             Event.create(
@@ -28,7 +30,7 @@ object ScheduleTestFixture {
                 cardinal = cardinal,
                 start = start,
                 end = end,
-                user = null,
+                user = user,
                 calendar = calendar,
             )
         if (id != 0L) ReflectionTestUtils.setField(event, "id", id)

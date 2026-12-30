@@ -2,6 +2,7 @@ package com.weeth.domain.session.application.usecase.query
 
 import com.weeth.domain.cardinal.application.exception.CardinalNotFoundException
 import com.weeth.domain.cardinal.domain.repository.CardinalReader
+import com.weeth.domain.club.domain.repository.ClubMemberReader
 import com.weeth.domain.club.domain.service.ClubMemberPolicy
 import com.weeth.domain.club.domain.service.ClubPermissionPolicy
 import com.weeth.domain.session.application.dto.response.SessionGroupResponse
@@ -26,6 +27,7 @@ import java.time.temporal.TemporalAdjusters
 class GetSessionQueryService(
     private val sessionRepository: SessionRepository,
     private val cardinalReader: CardinalReader,
+    private val clubMemberReader: ClubMemberReader,
     private val clubMemberPolicy: ClubMemberPolicy,
     private val clubPermissionPolicy: ClubPermissionPolicy,
     private val sessionMapper: SessionMapper,
@@ -41,7 +43,8 @@ class GetSessionQueryService(
         return if (member.isAdminOrLead()) {
             sessionMapper.toAdminResponse(session)
         } else {
-            sessionMapper.toResponse(session)
+            val creatorMember = session.user?.let { clubMemberReader.findByClubIdAndUserId(clubId, it.id) }
+            sessionMapper.toResponse(session, creatorMember)
         }
     }
 
