@@ -1,6 +1,7 @@
 package com.weeth.domain.session.application.mapper
 
 import com.weeth.domain.club.domain.entity.Club
+import com.weeth.domain.club.domain.entity.ClubMember
 import com.weeth.domain.schedule.domain.enums.Type
 import com.weeth.domain.session.application.dto.request.SessionCreateRequest
 import com.weeth.domain.session.application.dto.response.SessionGroupResponse
@@ -12,6 +13,7 @@ import com.weeth.domain.session.domain.entity.SessionGroup
 import com.weeth.domain.session.domain.enums.SessionGroupStatus
 import com.weeth.domain.session.domain.enums.SessionStatus
 import com.weeth.domain.session.domain.service.RecurringSessionPolicy
+import com.weeth.domain.user.application.dto.response.UserInfo
 import com.weeth.domain.user.domain.entity.User
 import org.springframework.stereotype.Component
 import java.time.LocalDate
@@ -21,13 +23,16 @@ import java.time.LocalDateTime
 class SessionMapper(
     private val recurringSessionPolicy: RecurringSessionPolicy,
 ) {
-    fun toResponse(session: Session): SessionResponse =
+    fun toResponse(
+        session: Session,
+        creatorMember: ClubMember?,
+    ): SessionResponse =
         SessionResponse(
             id = session.id,
             title = session.title,
             content = session.content,
             location = session.location,
-            name = session.user?.name,
+            name = session.user?.let { UserInfo.publicCreatorName(it, creatorMember) },
             cardinal = session.cardinal,
             type = Type.SESSION,
             code = null,

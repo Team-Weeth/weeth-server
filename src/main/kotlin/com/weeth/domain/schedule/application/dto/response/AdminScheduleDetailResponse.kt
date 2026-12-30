@@ -23,6 +23,18 @@ data class AdminScheduleDetailResponse(
     val end: LocalDateTime,
     @field:Schema(description = "생성자 이름", example = "홍길동")
     val creatorName: String?,
+    @field:Schema(
+        description = "생성자의 동아리 멤버 ID (멤버 상세 조회 시 사용). 탈퇴·추방 멤버도 내려가며, 생성자 정보나 멤버 기록이 없으면 null",
+        example = "1",
+        nullable = true,
+    )
+    val creatorClubMemberId: Long?,
+    @field:Schema(
+        description = "생성자 프로필 이미지 URL (사진 미설정, 탈퇴한 멤버, 멤버 기록이 없는 경우 null)",
+        example = "https://cdn.weeth.com/profile/1.png",
+        nullable = true,
+    )
+    val creatorProfileImageUrl: String?,
     @field:Schema(description = "출석 코드 (SESSION만, EVENT는 null)", example = "1234")
     val code: Int? = null,
     @field:Schema(

@@ -22,6 +22,22 @@ data class UserInfo(
         const val ANONYMOUS_USER_NAME = "탈퇴한 사용자"
 
         /**
+         * 유저용 응답에 표시할 일정 작성자 이름.
+         *
+         * 탈퇴(LEFT)한 멤버는 익명 라벨로 치환한다. 멤버 기록이 없는 작성자([clubMember]가 null)도
+         * 현재 동아리 멤버가 아니므로 탈퇴한 멤버와 같게 표시한다.
+         */
+        fun publicCreatorName(
+            creator: User,
+            clubMember: ClubMember?,
+        ): String =
+            if (clubMember == null || clubMember.memberStatus == MemberStatus.LEFT) {
+                ANONYMOUS_USER_NAME
+            } else {
+                creator.name
+            }
+
+        /**
          * 본인 정보 응답 전용 팩토리. 사용자가 자기 자신을 조회하는 흐름에서만 호출한다.
          *
          * 게시글/댓글/대시보드 등 동아리 활동의 작성자 매핑에는 익명화가 적용되는

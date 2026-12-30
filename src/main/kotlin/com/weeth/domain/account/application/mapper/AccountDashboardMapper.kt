@@ -48,7 +48,7 @@ class AccountDashboardMapper(
                             AccountDashboardResponse.ModifierResponse(
                                 userId = it.user.id,
                                 name = it.user.name,
-                                profileImageUrl = it.profileImageStorageKey?.let(fileAccessUrlPort::resolve),
+                                profileImageUrl = it.currentProfileImageStorageKey()?.let(fileAccessUrlPort::resolve),
                             )
                         },
                 ),
