@@ -21,6 +21,7 @@ class WaxGroupMapper {
         group: WaxGroup,
         bucket: WaxRankingBucket,
         memberCount: Int,
+        totalBrokenWaxes: Int,
         rankings: List<WaxRankEntry>,
         me: WaxRankEntry?,
     ) = WaxGroupRankingResponse(
@@ -28,6 +29,7 @@ class WaxGroupMapper {
         startDate = bucket.startDate,
         resetAt = LocalDateTime.ofInstant(bucket.endsAt, WaxRankingPeriod.ZONE),
         memberCount = memberCount,
+        totalBrokenWaxes = totalBrokenWaxes,
         rankings = rankings.map(::toEntryResponse),
         me = me?.let(::toEntryResponse),
     )

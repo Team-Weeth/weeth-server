@@ -37,6 +37,7 @@ class GetWaxGroupRankingQueryServiceTest :
             clearMocks(port)
             every { port.findGroup(group.id) } returns group
             every { port.countMembers(group.id, week) } returns 31
+            every { port.totalBrokenWaxes(group.id) } returns 512
             every { port.top(group.id, week, any()) } returns listOf(WaxRankEntry(1, "복학생", 42))
             every { port.find(group.id, week, token.hash()) } returns WaxRankEntry(31, "새내기", 1)
         }
@@ -64,6 +65,7 @@ class GetWaxGroupRankingQueryServiceTest :
                 response.startDate shouldBe LocalDate.parse("2026-12-28")
                 response.resetAt shouldBe LocalDateTime.parse("2027-01-04T00:00:00")
                 response.memberCount shouldBe 31
+                response.totalBrokenWaxes shouldBe 512
                 response.rankings shouldBe listOf(WaxGroupRankingEntryResponse(1, "복학생", 42))
                 response.me shouldBe WaxGroupRankingEntryResponse(31, "새내기", 1)
             }

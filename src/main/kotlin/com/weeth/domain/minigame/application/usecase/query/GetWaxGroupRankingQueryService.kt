@@ -29,6 +29,7 @@ class GetWaxGroupRankingQueryService(
             group = group,
             bucket = bucket,
             memberCount = groupRankingPort.countMembers(group.id, bucket),
+            totalBrokenWaxes = groupRankingPort.totalBrokenWaxes(group.id),
             rankings = groupRankingPort.top(group.id, bucket, TOP_LIMIT),
             // 토큰 형식이 틀리면 내 순위만 빼고 돌려준다.
             me = WaxPlayerToken.parseOrNull(token)?.let { groupRankingPort.find(group.id, bucket, it.hash()) },

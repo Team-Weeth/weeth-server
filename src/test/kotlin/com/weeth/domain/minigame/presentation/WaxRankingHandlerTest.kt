@@ -249,12 +249,16 @@ class WaxRankingHandlerTest :
                 scores.add(firstArg())
                 if (scores.size == 1) throw IllegalStateException("redis down")
             }
-            repeat(2) { round ->
-                withHandler { handler ->
+            // 같은 핸들러에서 이어서 두 판을 해야 판 번호가 핸들러가 아니라 연결마다 생기는지 알 수 있다.
+            withHandler { handler ->
+                repeat(2) { round ->
                     val client = Client("$round")
                     handler.afterConnectionEstablished(client.session)
                     handler.send(client, """{"type":"join","token":"${token.value}","groupId":"${groupId.value}"}""")
                     handler.breakWax(client)
+                    handler.afterConnectionClosed(client.session, CloseStatus.NORMAL)
+                    // 빈 월드가 정리돼 다음 판이 새 월드에서 시작하도록 기다린다.
+                    Thread.sleep(200)
                 }
             }
             scores[0] shouldBe scores[1]

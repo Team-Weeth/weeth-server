@@ -20,6 +20,8 @@ data class WaxGroupRankingResponse(
     val resetAt: LocalDateTime,
     @field:Schema(description = "이번 주에 왁스를 깬 인원", example = "7")
     val memberCount: Int,
+    @field:Schema(description = "그룹이 지금까지 깬 왁스 전체 개수. 매주 초기화되지 않는다", example = "512")
+    val totalBrokenWaxes: Int,
     @field:Schema(description = "이번 주에 깬 왁스 합계가 높은 순 상위 랭킹")
     val rankings: List<WaxGroupRankingEntryResponse>,
     @field:Schema(description = "내 순위. X-Wax-Token이 없거나 이번 주 기록이 없으면 null", nullable = true)

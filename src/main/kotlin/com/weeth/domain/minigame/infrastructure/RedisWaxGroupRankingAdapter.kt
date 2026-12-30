@@ -15,6 +15,7 @@ import java.time.Duration
 
 /**
  * 그룹 이름(string), 주마다 새로 생기는 합계 sorted set·닉네임 hash, 판마다 이미 더한 개수(string)를 저장한다.
+ * 그룹이 지금까지 깬 전체 개수(string)는 주가 바뀌어도 이어지고, 그룹과 함께 만료된다.
  * 그룹 간 랭킹은 주마다 그룹별 합계·기록 인원과, 순위에 오른 그룹만 담은 sorted set을 따로 둔다.
  * 합계의 점수 형식은 전체 랭킹과 같은 [WaxRankingBucket.scoreOf]라서, 동점이면 그 합계에 먼저 도달한 사람이 위에 온다.
  */
@@ -49,6 +50,7 @@ class RedisWaxGroupRankingAdapter(
                 groupTotalsKey(bucket),
                 groupMembersKey(bucket),
                 groupRanksKey(bucket),
+                totalKey(score.groupId),
             ),
             score.tokenHash,
             score.name,
@@ -58,9 +60,10 @@ class RedisWaxGroupRankingAdapter(
             WaxRankingBucket.TIE_BREAK_SCALE.toString(),
             WaxRankingPeriod.WEEKLY.retention.seconds
                 .toString(),
-            GROUP_RETENTION.seconds.toString(),
+            RECORDED_GROUP_RETENTION.seconds.toString(),
             score.groupId.value,
             WaxGroupRankingPort.MIN_RANKED_MEMBERS.toString(),
+            score.brokenBeforeWeek.toString(),
         )
     }
 
@@ -101,6 +104,9 @@ class RedisWaxGroupRankingAdapter(
         groupId: WaxGroupId,
         bucket: WaxRankingBucket,
     ): Int = redisTemplate.opsForZSet().zCard(scoresKey(groupId, bucket))?.toInt() ?: 0
+
+    override fun totalBrokenWaxes(groupId: WaxGroupId): Int =
+        redisTemplate.opsForValue().get(totalKey(groupId))?.toInt() ?: 0
 
     override fun topGroups(
         bucket: WaxRankingBucket,
@@ -150,6 +156,8 @@ class RedisWaxGroupRankingAdapter(
 
     private fun groupKey(id: WaxGroupId) = "$KEY_PREFIX${id.value}"
 
+    private fun totalKey(id: WaxGroupId) = "${groupKey(id)}:total"
+
     private fun scoresKey(
         id: WaxGroupId,
         bucket: WaxRankingBucket,
@@ -162,23 +170,28 @@ class RedisWaxGroupRankingAdapter(
 
     /**
      * 이미 더한 개수 확인과 합산을 한 번에 처리해야 저장 도중 끊겨 재시도해도 두 번 더해지지 않는다.
-     * 판마다 더한 개수는 주와 상관없이 하나라서, 판 도중 주가 바뀌면 새로 깬 만큼만 새 주에 들어간다.
+     * 전체 개수에는 아직 더하지 않은 만큼을 모두, 주간 합계에는 그중 이번 주에 깬 만큼만 더한다.
      */
     private val recordScript =
         DefaultRedisScript(
             """
             if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-            local added = tonumber(ARGV[3]) - tonumber(redis.call('GET', KEYS[2]) or '0')
-            if added <= 0 then return 0 end
+            local broken = tonumber(ARGV[3])
+            local counted = tonumber(redis.call('GET', KEYS[2]) or '0')
+            if broken <= counted then return 0 end
+            redis.call('SET', KEYS[2], ARGV[3], 'EX', ARGV[6])
+            redis.call('INCRBY', KEYS[8], broken - counted)
+            redis.call('EXPIRE', KEYS[8], ARGV[7])
+            redis.call('EXPIRE', KEYS[1], ARGV[7])
+            local added = broken - math.max(counted, tonumber(ARGV[10]))
+            if added <= 0 then return 1 end
             local scale = tonumber(ARGV[5])
             local current = redis.call('ZSCORE', KEYS[3], ARGV[1])
             local total = current and math.floor(tonumber(current) / scale) or 0
             redis.call('ZADD', KEYS[3], string.format('%.0f', (total + added) * scale + tonumber(ARGV[4])), ARGV[1])
             redis.call('HSET', KEYS[4], ARGV[1], ARGV[2])
-            redis.call('SET', KEYS[2], ARGV[3], 'EX', ARGV[6])
             redis.call('EXPIRE', KEYS[3], ARGV[6])
             redis.call('EXPIRE', KEYS[4], ARGV[6])
-            redis.call('EXPIRE', KEYS[1], ARGV[7])
             local groupTotal = redis.call('HINCRBY', KEYS[5], ARGV[8], added)
             local members = redis.call('ZCARD', KEYS[3])
             redis.call('HSET', KEYS[6], ARGV[8], members)
@@ -212,8 +225,11 @@ class RedisWaxGroupRankingAdapter(
         private const val GROUPS_PREFIX = "wax:groups:"
         private const val QUOTA_PREFIX = "wax:group-quota:"
 
-        /** 마지막 기록 뒤 이 기간 동안 아무도 깨지 않으면 그룹이 사라진다. */
+        /** 만들고 나서 이 기간 동안 아무도 깨지 않으면 그룹이 사라진다. */
         private val GROUP_RETENTION: Duration = Duration.ofDays(30)
+
+        /** 한 번이라도 기록한 그룹은 누적 기록이 쉽게 사라지지 않도록 마지막 기록 뒤 이 기간 동안 남긴다. */
+        private val RECORDED_GROUP_RETENTION: Duration = Duration.ofDays(365)
 
         /** 로그인 없는 생성이 Redis 메모리를 채우지 못하게 막는다. 기기 토큰은 새로 만들 수 있어 전체 한도도 함께 둔다. */
         const val CREATIONS_PER_DEVICE = 10

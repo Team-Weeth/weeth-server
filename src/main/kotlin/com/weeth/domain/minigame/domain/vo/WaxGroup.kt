@@ -69,4 +69,25 @@ data class WaxGroupScore(
     /** 이번 판에서 지금까지 깬 왁스 수. 늘어난 만큼이 아니라 판 전체 개수다. */
     val brokenWaxes: Int,
     val recordedAt: Instant,
+    /** [brokenWaxes] 가운데 [recordedAt]이 속한 주가 시작되기 전에 깬 수. 저장이 늦거나 그룹을 늦게 정해도 이번 주 합계에는 넣지 않는다. */
+    val brokenBeforeWeek: Int,
 )
+
+/** 한 판에서 이번 주가 시작되기 전에 깬 왁스 수를 기억한다. 판 도중 월요일 0시가 지날 때만 값이 바뀐다. */
+class WaxWeekBoundary {
+    private var weekEndsAt: Instant? = null
+    private var brokenBeforeWeek = 0
+
+    /** [previousWaxes]는 바로 앞 확인 때까지 깬 수. [now]에 새 주가 시작됐으면 그만큼을 지난주 몫으로 돌린다. */
+    fun brokenBeforeWeek(
+        previousWaxes: Int,
+        now: Instant,
+    ): Int {
+        val endsAt = weekEndsAt
+        if (endsAt == null || now >= endsAt) {
+            if (endsAt != null) brokenBeforeWeek = previousWaxes
+            weekEndsAt = WaxRankingPeriod.WEEKLY.bucketOf(now).endsAt
+        }
+        return brokenBeforeWeek
+    }
+}

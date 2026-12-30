@@ -14,6 +14,7 @@ import com.weeth.domain.minigame.domain.vo.WaxPlayerToken
 import com.weeth.domain.minigame.domain.vo.WaxPrivatePlayer
 import com.weeth.domain.minigame.domain.vo.WaxPublicState
 import com.weeth.domain.minigame.domain.vo.WaxScore
+import com.weeth.domain.minigame.domain.vo.WaxWeekBoundary
 import com.weeth.global.config.properties.WaxProperties
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Gauge
@@ -81,6 +82,9 @@ class WaxWebSocketHandler(
 
         /** 이번 판에서 그룹 랭킹에 이미 넘긴 깬 왁스 수. 게임 도중 그룹을 정하면 전체 랭킹에 넘긴 수와 달라진다. */
         var recordedGroupWaxes = 0
+
+        /** 그룹을 정하기 전에 주가 바뀌어도 지난주에 깬 왁스를 가려낼 수 있게 판 내내 확인한다. */
+        val weekBoundary = WaxWeekBoundary()
 
         /** 이번 판에 입장한 시각. */
         var enteredAt = 0L
@@ -551,13 +555,14 @@ class WaxWebSocketHandler(
     ): PlayRecord? {
         val key = connection.rankingKey ?: return null
         val brokenWaxes = result.brokenWaxes
+        val brokenBeforeWeek = connection.weekBoundary.brokenBeforeWeek(connection.recordedWaxes, now)
         // 이미 넘긴 기록을 전체 랭킹에 다시 넘기면, 그사이 자정이 지났을 때 어제 깬 왁스가 오늘 기록이 된다.
         val score =
             if (brokenWaxes > connection.recordedWaxes) WaxScore(key, result.name, brokenWaxes, now) else null
         val groupScore =
             connection.groupId
                 ?.takeIf { brokenWaxes > connection.recordedGroupWaxes }
-                ?.let { WaxGroupScore(it, connection.playId, key, result.name, brokenWaxes, now) }
+                ?.let { WaxGroupScore(it, connection.playId, key, result.name, brokenWaxes, now, brokenBeforeWeek) }
         if (score == null && groupScore == null) return null
         connection.recordedWaxes = brokenWaxes
         if (groupScore != null) connection.recordedGroupWaxes = brokenWaxes

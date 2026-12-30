@@ -18,7 +18,8 @@ interface WaxGroupRankingPort {
     fun findGroup(id: WaxGroupId): WaxGroup?
 
     /**
-     * 같은 판에서 이미 더한 개수를 뺀 만큼만 기록 시각이 속한 주의 합계에 더한다. 그래서 같은 기록을 다시 보내도 결과가 같다.
+     * 같은 판에서 이미 더한 개수를 뺀 만큼만 전체 개수에 더하고, 그중 기록 시각이 속한 주에 깬 만큼만 주간 합계에 더한다.
+     * 그래서 같은 기록을 다시 보내도 결과가 같다.
      * 없는 그룹이면 아무것도 하지 않는다.
      */
     fun record(score: WaxGroupScore)
@@ -42,6 +43,9 @@ interface WaxGroupRankingPort {
         groupId: WaxGroupId,
         bucket: WaxRankingBucket,
     ): Int
+
+    /** 주와 상관없이 그룹이 지금까지 깬 전체 개수. 기록이 없으면 0. */
+    fun totalBrokenWaxes(groupId: WaxGroupId): Int
 
     /** 구성원 합계가 높은 순으로 상위 [limit]개 그룹. 기록한 사람이 [MIN_RANKED_MEMBERS]명 이상인 그룹만 올라간다. */
     fun topGroups(

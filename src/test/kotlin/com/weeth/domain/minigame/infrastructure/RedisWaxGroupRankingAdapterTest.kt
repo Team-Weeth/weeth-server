@@ -39,7 +39,8 @@ class RedisWaxGroupRankingAdapterTest(
             at: Instant = wednesday,
             name: String = token,
             groupId: WaxGroupId = group.id,
-        ) = WaxGroupScore(groupId, play, token, name, brokenWaxes, at)
+            beforeWeek: Int = 0,
+        ) = WaxGroupScore(groupId, play, token, name, brokenWaxes, at, beforeWeek)
 
         beforeTest {
             redisTemplate.execute<Unit> { connection -> connection.serverCommands().flushDb() }
@@ -51,6 +52,11 @@ class RedisWaxGroupRankingAdapterTest(
                 adapter.create(group.copy(name = "다른 이름")) shouldBe false
                 adapter.findGroup(group.id) shouldBe group
                 adapter.findGroup(WaxGroupId("zzzzzzzzzzzz")) shouldBe null
+            }
+
+            it("기록이 없는 그룹은 30일 뒤 사라진다") {
+                redisTemplate.getExpire("wax:group:${group.id.value}") shouldBeInRange
+                    (Duration.ofDays(29).seconds..Duration.ofDays(30).seconds)
             }
         }
 
@@ -86,6 +92,29 @@ class RedisWaxGroupRankingAdapterTest(
                 adapter.find(group.id, WaxRankingPeriod.WEEKLY.bucketOf(monday), "a") shouldBe WaxRankEntry(1, "a", 2)
             }
 
+            it("지난주 기록이 저장되지 않았어도 이번 주에 깬 만큼만 주간 합계에 더하고, 전체 개수에는 모두 더한다") {
+                val monday = kst("2027-01-04T00:00:01")
+                val newWeek = WaxRankingPeriod.WEEKLY.bucketOf(monday)
+                adapter.record(score("a", "a-1", 5, monday, beforeWeek = 5))
+                adapter.countMembers(group.id, newWeek) shouldBe 0
+                adapter.totalBrokenWaxes(group.id) shouldBe 5
+
+                adapter.record(score("b", "b-1", 7, monday, beforeWeek = 5))
+                adapter.record(score("b", "b-1", 8, monday, beforeWeek = 5))
+                adapter.find(group.id, newWeek, "b") shouldBe WaxRankEntry(1, "b", 3)
+                adapter.totalBrokenWaxes(group.id) shouldBe 13
+            }
+
+            it("그룹의 전체 개수는 주가 바뀌어도 이어지고, 같은 기록이 다시 와도 한 번만 더한다") {
+                val monday = kst("2027-01-04T00:00:01")
+                adapter.totalBrokenWaxes(group.id) shouldBe 0
+                repeat(2) { adapter.record(score("a", "a-1", 5)) }
+                adapter.record(score("a", "a-1", 7, monday))
+                adapter.record(score("b", "b-1", 3, monday))
+
+                adapter.totalBrokenWaxes(group.id) shouldBe 10
+            }
+
             it("합계가 같으면 먼저 도달한 사람이 위에 온다") {
                 adapter.record(score("late", "l-1", 4, wednesday.plusSeconds(600)))
                 adapter.record(score("early", "e-1", 2))
@@ -115,17 +144,20 @@ class RedisWaxGroupRankingAdapterTest(
                 adapter.top(other.id, week, 10) shouldBe emptyList()
             }
 
-            it("그룹과 기록의 모든 키에 만료가 걸리고, 기록하면 그룹 만료가 다시 30일로 늘어난다") {
+            it("그룹과 기록의 모든 키에 만료가 걸리고, 기록하면 그룹과 전체 개수는 1년으로 늘어난다") {
                 val groupKey = "wax:group:${group.id.value}"
                 redisTemplate.expire(groupKey, Duration.ofMinutes(1))
                 adapter.record(score("a", "a-1", 3))
 
-                redisTemplate.getExpire(groupKey) shouldBeInRange
-                    (Duration.ofDays(29).seconds..Duration.ofDays(30).seconds)
+                val totalKey = "$groupKey:total"
+                listOf(groupKey, totalKey).forEach {
+                    redisTemplate.getExpire(it) shouldBeInRange
+                        (Duration.ofDays(364).seconds..Duration.ofDays(365).seconds)
+                }
                 redisTemplate
-                    .keys(
-                        "$groupKey:*",
-                    ).onEach { redisTemplate.getExpire(it) shouldBeInRange (1L..8 * 86_400L) }
+                    .keys("$groupKey:*")
+                    .minus(totalKey)
+                    .onEach { redisTemplate.getExpire(it) shouldBeInRange (1L..8 * 86_400L) }
                     .size shouldBe
                     3
             }

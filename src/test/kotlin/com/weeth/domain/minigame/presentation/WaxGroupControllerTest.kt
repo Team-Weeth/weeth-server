@@ -88,12 +88,14 @@ class WaxGroupControllerTest(
                 every { port.findGroup(WaxGroupId("zzzzzzzzzzzz")) } returns null
                 every { port.findGroup(group.id) } returns group
                 every { port.countMembers(group.id, any()) } returns 0
+                every { port.totalBrokenWaxes(group.id) } returns 512
                 every { port.top(group.id, any(), any()) } returns emptyList()
 
                 mvc
                     .perform(get("/api/v4/minigame/wax/groups/members/rankings").param("groupId", group.id.value))
                     .andExpect(status().isOk)
                     .andExpect(jsonPath("$.data.group.name").value("컴공 24학번"))
+                    .andExpect(jsonPath("$.data.totalBrokenWaxes").value(512))
                     .andExpect(jsonPath("$.data.rankings").isEmpty)
                 mvc
                     .perform(get("/api/v4/minigame/wax/groups/members/rankings").param("groupId", "zzzzzzzzzzzz"))

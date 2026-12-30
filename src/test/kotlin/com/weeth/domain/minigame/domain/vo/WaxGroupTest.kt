@@ -5,6 +5,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import java.time.Instant
 
 class WaxGroupTest :
     StringSpec({
@@ -30,5 +31,14 @@ class WaxGroupTest :
             listOf(null, "", "short", "ABCDEFGHIJKL", "a1b2c3d4e5f6:x", "a1b2c3d4e5f67").forEach {
                 WaxGroupId.parseOrNull(it) shouldBe null
             }
+        }
+
+        "판 도중 월요일 0시가 지나면 그때까지 깬 왁스를 지난주 몫으로 돌리고, 같은 주에는 바꾸지 않는다" {
+            val boundary = WaxWeekBoundary()
+            boundary.brokenBeforeWeek(0, Instant.parse("2027-01-03T14:00:00Z")) shouldBe 0
+            boundary.brokenBeforeWeek(10, Instant.parse("2027-01-03T14:59:59Z")) shouldBe 0
+            // 2027-01-04 월요일 0시(KST)
+            boundary.brokenBeforeWeek(10, Instant.parse("2027-01-03T15:00:00Z")) shouldBe 10
+            boundary.brokenBeforeWeek(12, Instant.parse("2027-01-04T15:00:00Z")) shouldBe 10
         }
     })

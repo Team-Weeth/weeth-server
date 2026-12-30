@@ -9,7 +9,7 @@ enum class MinigameErrorCode(
     override val status: HttpStatus,
     override val message: String,
 ) : ErrorCodeInterface {
-    @ExplainError("그룹 id의 형식이 틀리거나, 없는 그룹이거나, 30일 동안 기록이 없어 사라진 그룹일 때 발생합니다.")
+    @ExplainError("그룹 id의 형식이 틀리거나, 없는 그룹이거나, 만든 뒤 30일 동안 기록이 없거나 마지막 기록 뒤 1년이 지나 사라진 그룹일 때 발생합니다.")
     WAX_GROUP_NOT_FOUND(21600, HttpStatus.NOT_FOUND, "존재하지 않는 팀입니다."),
 
     @ExplainError("그룹 이름이 2~20자의 한글·영문·숫자·띄어쓰기가 아닐 때 발생합니다. 앞뒤 공백은 지우고 검사합니다.")
