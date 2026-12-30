@@ -77,7 +77,7 @@ class SocialLoginUseCaseTest :
                     )
 
                 every { socialAuthPortRegistry.get(SocialProvider.APPLE) } returns socialAuthPort
-                every { socialAuthPort.authenticate("apple-auth-code") } returns authResult
+                every { socialAuthPort.authenticate("apple-auth-code", false) } returns authResult
                 every {
                     userSocialAccountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-user-1")
                 } returns Optional.of(account)
@@ -113,7 +113,7 @@ class SocialLoginUseCaseTest :
                     )
 
                 every { socialAuthPortRegistry.get(SocialProvider.APPLE) } returns socialAuthPort
-                every { socialAuthPort.authenticate("apple-auth-code") } returns authResult
+                every { socialAuthPort.authenticate("apple-auth-code", false) } returns authResult
                 every {
                     userSocialAccountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-user-1")
                 } returns Optional.of(account)
@@ -138,7 +138,7 @@ class SocialLoginUseCaseTest :
                     )
 
                 every { socialAuthPortRegistry.get(SocialProvider.APPLE) } returns socialAuthPort
-                every { socialAuthPort.authenticate("apple-auth-code") } returns authResult
+                every { socialAuthPort.authenticate("apple-auth-code", false) } returns authResult
                 every {
                     userSocialAccountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-user-new")
                 } returns Optional.empty()
@@ -156,6 +156,39 @@ class SocialLoginUseCaseTest :
                 verify(exactly = 1) { jwtManageUseCase.create(any(), any(), TokenType.TEMPORARY) }
             }
 
+            it("네이티브 앱 요청 시 nativeApp=true로 인증한다") {
+                val request = SocialLoginRequest(authCode = "apple-auth-code", platform = "app")
+                val user = UserTestFixture.createRegisteredUser(1L)
+                val account =
+                    UserSocialAccount(
+                        provider = SocialProvider.APPLE,
+                        providerUserId = "apple-user-1",
+                        user = user,
+                    )
+                val authResult =
+                    SocialAuthResult(
+                        provider = SocialProvider.APPLE,
+                        providerUserId = "apple-user-1",
+                        email = "",
+                        emailVerified = false,
+                        name = null,
+                    )
+
+                every { socialAuthPortRegistry.get(SocialProvider.APPLE) } returns socialAuthPort
+                every { socialAuthPort.authenticate("apple-auth-code", true) } returns authResult
+                every {
+                    userSocialAccountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-user-1")
+                } returns Optional.of(account)
+                every { jwtManageUseCase.create(user.id, user.emailValue, TokenType.ACCESS) } returns
+                    JwtDto("access", "refresh")
+
+                val result = useCase.socialLoginByApple(request)
+
+                result.accessToken shouldBe "access"
+                result.registered shouldBe true
+                verify(exactly = 1) { socialAuthPort.authenticate("apple-auth-code", true) }
+            }
+
             it("신규 연동 계정은 이메일이 없으면 예외가 발생한다") {
                 val request = SocialLoginRequest(authCode = "apple-auth-code")
                 val authResult =
@@ -168,7 +201,7 @@ class SocialLoginUseCaseTest :
                     )
 
                 every { socialAuthPortRegistry.get(SocialProvider.APPLE) } returns socialAuthPort
-                every { socialAuthPort.authenticate("apple-auth-code") } returns authResult
+                every { socialAuthPort.authenticate("apple-auth-code", false) } returns authResult
                 every {
                     userSocialAccountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-user-2")
                 } returns Optional.empty()
