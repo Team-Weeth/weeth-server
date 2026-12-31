@@ -3,14 +3,18 @@ package com.weeth.domain.minigame.presentation
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.weeth.domain.minigame.domain.entity.WaxWorld
+import com.weeth.domain.minigame.domain.port.WaxGroupRankingPort
 import com.weeth.domain.minigame.domain.port.WaxRankingPort
 import com.weeth.domain.minigame.domain.vo.WaxEmote
+import com.weeth.domain.minigame.domain.vo.WaxGroupId
+import com.weeth.domain.minigame.domain.vo.WaxGroupScore
 import com.weeth.domain.minigame.domain.vo.WaxNickname
 import com.weeth.domain.minigame.domain.vo.WaxPlayResult
 import com.weeth.domain.minigame.domain.vo.WaxPlayerToken
 import com.weeth.domain.minigame.domain.vo.WaxPrivatePlayer
 import com.weeth.domain.minigame.domain.vo.WaxPublicState
 import com.weeth.domain.minigame.domain.vo.WaxScore
+import com.weeth.domain.minigame.domain.vo.WaxWeekBoundary
 import com.weeth.global.config.properties.WaxProperties
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Gauge
@@ -44,6 +48,8 @@ class WaxWebSocketHandler(
     private val meterRegistry: MeterRegistry = SimpleMeterRegistry(),
     /** null이면 랭킹을 기록하지 않는다(로컬 프로토타입·테스트). */
     private val ranking: WaxRankingPort? = null,
+    /** null이면 그룹 랭킹을 기록하지 않는다. */
+    private val groupRanking: WaxGroupRankingPort? = null,
 ) : TextWebSocketHandler(),
     AutoCloseable {
     private class Connection(
@@ -65,8 +71,20 @@ class WaxWebSocketHandler(
         /** 입장 때 받은 기기 토큰의 해시. 없으면 이번 판은 랭킹에 기록하지 않는다. */
         var rankingKey: String? = null
 
+        /** 이번 판을 함께 기록할 그룹. 입장할 때나 게임 도중에 한 번 정한다. 실제로 있는 그룹인지는 기록할 때 저장소가 확인한다. */
+        var groupId: WaxGroupId? = null
+
+        /** 그룹 합계에 같은 판의 기록을 두 번 더하지 않게 구분하는 값. 연결 하나가 한 판이다. */
+        val playId = UUID.randomUUID().toString()
+
         /** 이번 판에서 랭킹에 이미 넘긴 깬 왁스 수. 이보다 늘었을 때만 다시 넘긴다. */
         var recordedWaxes = 0
+
+        /** 이번 판에서 그룹 랭킹에 이미 넘긴 깬 왁스 수. 게임 도중 그룹을 정하면 전체 랭킹에 넘긴 수와 달라진다. */
+        var recordedGroupWaxes = 0
+
+        /** 그룹을 정하기 전에 주가 바뀌어도 지난주에 깬 왁스를 가려낼 수 있게 판 내내 확인한다. */
+        val weekBoundary = WaxWeekBoundary()
 
         /** 이번 판에 입장한 시각. */
         var enteredAt = 0L
@@ -88,7 +106,14 @@ class WaxWebSocketHandler(
     private class Departure(
         val play: PlayLog,
         /** 아직 랭킹에 넘기지 않은 기록. 없으면 null. */
+        val record: PlayRecord?,
+    )
+
+    private class PlayRecord(
+        /** 전체 랭킹에 새로 넘길 기록이 없으면 null. */
         val score: WaxScore?,
+        /** 그룹이 없거나 그룹에 새로 넘길 기록이 없으면 null. */
+        val groupScore: WaxGroupScore?,
     )
 
     private val lock = Any()
@@ -207,6 +232,7 @@ class WaxWebSocketHandler(
         }
         val now = System.currentTimeMillis()
         var joined: Connection? = null
+        var grouped: Connection? = null
         try {
             val json = mapper.readTree(message.payload)
             val response =
@@ -219,11 +245,19 @@ class WaxWebSocketHandler(
                     require(++connection.messages <= MAX_MESSAGES_PER_SECOND) { "입력이 너무 빨라요." }
                     connection.lastSeen = now
                     if (json.path("type").asText() != "heartbeat") connection.lastActiveAt = now
+                    val previousGroup = connection.groupId
                     // 응답이 있는 명령은 입장(join)뿐이다. 로그는 lock 밖에서 남긴다.
-                    process(connection, json, now)?.also { joined = connection }
+                    process(connection, json, now).also { response ->
+                        if (response != null) {
+                            joined = connection
+                        } else if (connection.groupId != previousGroup) {
+                            grouped = connection
+                        }
+                    }
                 }
             if (response != null) send(session.id, mapper.writeValueAsString(response))
             joined?.let(::logJoin)
+            grouped?.let(::logGroup)
         } catch (error: Exception) {
             if (error is WaxRejection) countRejection(error)
             send(session.id, mapper.writeValueAsString(errorMessage(error)))
@@ -258,6 +292,8 @@ class WaxWebSocketHandler(
             // 토큰이 없거나 형식이 틀려도 게임은 할 수 있게 하고, 랭킹 기록만 건너뛴다.
             connection.rankingKey =
                 WaxPlayerToken.parseOrNull(json.path("token").takeIf { it.isTextual }?.asText())?.hash()
+            // 그룹도 마찬가지로 형식이 틀리면 그룹 기록만 건너뛴다.
+            connection.groupId = WaxGroupId.parseOrNull(json.path("groupId").takeIf { it.isTextual }?.asText())
             return welcome.copy(idleTimeoutMs = properties.idleTimeoutMs)
         }
         val world = requireNotNull(connection.world) { "먼저 입장해주세요." }
@@ -284,6 +320,14 @@ class WaxWebSocketHandler(
             "emote" -> {
                 require(json.path("kind").isTextual) { "잘못된 입력이에요." }
                 world.emote(id, WaxEmote.from(json["kind"].asText()), now)
+            }
+
+            "group" -> {
+                val groupId = WaxGroupId.parseOrNull(json.path("groupId").takeIf { it.isTextual }?.asText())
+                requireNotNull(groupId) { "팀을 찾지 못했어요." }
+                // 한 판의 기록이 두 그룹에 들어가지 않게 처음 정한 그룹만 쓴다.
+                // 이번 판에서 이미 깬 왁스는 다음 tick에 그룹에만 넘긴다.
+                if (connection.groupId == null) connection.groupId = groupId
             }
 
             // heartbeat는 연결 유지만, active는 화면 조작(둘러보기 등 서버로 가는 명령이 없는 입력)이 있었다는 신호다.
@@ -344,7 +388,7 @@ class WaxWebSocketHandler(
         val now = System.currentTimeMillis()
         val expired = mutableListOf<WebSocketSession>()
         val idle = mutableListOf<WebSocketSession>()
-        val progress = mutableListOf<WaxScore>()
+        val progress = mutableListOf<PlayRecord>()
         val frame =
             synchronized(lock) {
                 val delta = (now - previousTick) / 1000.0
@@ -438,7 +482,7 @@ class WaxWebSocketHandler(
                 depart(connection, Instant.now(), reason)
             }
         departure?.let {
-            it.score?.let(::submit)
+            it.record?.let(::submit)
             logLeave(it.play)
         }
     }
@@ -465,6 +509,19 @@ class WaxWebSocketHandler(
             *listOfNotNull(
                 kv("event", "wax_join"),
                 connection.anonymousId?.let { kv("anonymousId", it) },
+                connection.groupId?.let { kv("groupKey", it.logKey) },
+            ).toTypedArray(),
+        )
+    }
+
+    /** 게임 도중 그룹을 만든 사람도 그룹 참여 인원으로 셀 수 있게 남긴다. */
+    private fun logGroup(connection: Connection) {
+        playLog.info(
+            "왁뿌볼 그룹 참여",
+            *listOfNotNull(
+                kv("event", "wax_group"),
+                connection.anonymousId?.let { kv("anonymousId", it) },
+                connection.groupId?.let { kv("groupKey", it.logKey) },
             ).toTypedArray(),
         )
     }
@@ -486,9 +543,8 @@ class WaxWebSocketHandler(
     private fun progressOf(
         connection: Connection,
         nowMillis: Long,
-    ): WaxScore? {
+    ): PlayRecord? {
         val result = connection.world?.playResult(connection.playerId) ?: return null
-        if (result.brokenWaxes <= connection.recordedWaxes) return null
         return newRecord(connection, result, Instant.ofEpochMilli(nowMillis))
     }
 
@@ -496,30 +552,42 @@ class WaxWebSocketHandler(
         connection: Connection,
         result: WaxPlayResult,
         now: Instant,
-    ): WaxScore? {
+    ): PlayRecord? {
         val key = connection.rankingKey ?: return null
-        if (result.brokenWaxes <= connection.recordedWaxes) return null
-        connection.recordedWaxes = result.brokenWaxes
-        return WaxScore(key, result.name, result.brokenWaxes, now)
+        val brokenWaxes = result.brokenWaxes
+        val brokenBeforeWeek = connection.weekBoundary.brokenBeforeWeek(connection.recordedWaxes, now)
+        // 이미 넘긴 기록을 전체 랭킹에 다시 넘기면, 그사이 자정이 지났을 때 어제 깬 왁스가 오늘 기록이 된다.
+        val score =
+            if (brokenWaxes > connection.recordedWaxes) WaxScore(key, result.name, brokenWaxes, now) else null
+        val groupScore =
+            connection.groupId
+                ?.takeIf { brokenWaxes > connection.recordedGroupWaxes }
+                ?.let { WaxGroupScore(it, connection.playId, key, result.name, brokenWaxes, now, brokenBeforeWeek) }
+        if (score == null && groupScore == null) return null
+        connection.recordedWaxes = brokenWaxes
+        if (groupScore != null) connection.recordedGroupWaxes = brokenWaxes
+        return PlayRecord(score, groupScore)
     }
 
-    private fun submit(score: WaxScore) {
-        val ranking = ranking ?: return
-        runCatching { recorder.execute { record(ranking, score) } }
+    /** 한쪽 저장이 실패해도 다른 쪽은 기록되도록 전체 랭킹과 그룹 랭킹을 따로 시도한다. */
+    private fun submit(record: PlayRecord) {
+        record.score?.let { score -> ranking?.let { port -> enqueue { port.record(score) } } }
+        record.groupScore?.let { score -> groupRanking?.let { port -> enqueue { port.record(score) } } }
+    }
+
+    private fun enqueue(save: () -> Unit) {
+        runCatching { recorder.execute { saveWithRetry(save) } }
             .onFailure { log.warn("왁뿌볼 랭킹 기록을 넘기지 못함: {}", it.message) }
     }
 
     /**
      * 넘긴 개수는 [newRecord]에서 이미 기록한 것으로 표시돼 다시 넘어오지 않으므로, 순간적인 Redis 오류는 여기서 몇 번 더 시도한다.
-     * 랭킹 저장은 더 높은 점수만 남기므로 같은 기록을 다시 보내도 결과가 같다.
+     * 전체 랭킹은 더 높은 점수만 남기고 그룹 랭킹은 같은 판에서 늘어난 만큼만 더하므로, 같은 기록을 다시 보내도 결과가 같다.
      */
-    private fun record(
-        ranking: WaxRankingPort,
-        score: WaxScore,
-    ) {
+    private fun saveWithRetry(save: () -> Unit) {
         repeat(RECORD_ATTEMPTS) { attempt ->
             try {
-                ranking.record(score)
+                save()
                 return
             } catch (error: Exception) {
                 if (attempt == RECORD_ATTEMPTS - 1) {
@@ -560,7 +628,7 @@ class WaxWebSocketHandler(
                 worlds.clear()
                 sockets to departures
             }
-        departures.forEach { it.score?.let(::submit) }
+        departures.forEach { it.record?.let(::submit) }
         recorder.shutdown()
         sockets.forEach { socket ->
             runCatching { socket.sendMessage(TextMessage(RESTART_NOTICE)) }
