@@ -31,9 +31,10 @@ class CommentMapperTest :
                 every { activeUser.name } returns "활동중"
 
                 val activeMember = mockk<ClubMember>()
+                every { activeMember.id } returns 50L
                 every { activeMember.memberRole } returns MemberRole.USER
                 every { activeMember.memberStatus } returns MemberStatus.ACTIVE
-                every { activeMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/active.png"
+                every { activeMember.currentProfileImageStorageKey() } returns "CLUB_MEMBER_PROFILE/active.png"
                 every { activeMember.userProfile } returns null
                 every { activeMember.user } returns activeUser
 
@@ -67,9 +68,10 @@ class CommentMapperTest :
                         }
 
                 val activeMember = mockk<ClubMember>()
+                every { activeMember.id } returns 51L
                 every { activeMember.memberRole } returns MemberRole.USER
                 every { activeMember.memberStatus } returns MemberStatus.ACTIVE
-                every { activeMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/legacy.png"
+                every { activeMember.currentProfileImageStorageKey() } returns "USER_PROFILE_IMAGE/2026-07/profile.png"
                 every { activeMember.userProfile } returns profile
                 every { activeMember.user } returns activeUser
 
@@ -92,9 +94,10 @@ class CommentMapperTest :
                 every { leftUser.name } returns "노출되면안됨"
 
                 val leftMember = mockk<ClubMember>()
+                every { leftMember.id } returns 52L
                 every { leftMember.memberRole } returns MemberRole.USER
                 every { leftMember.memberStatus } returns MemberStatus.LEFT
-                every { leftMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/leak.png"
+                every { leftMember.currentProfileImageStorageKey() } returns "CLUB_MEMBER_PROFILE/leak.png"
                 every { leftMember.userProfile } returns null
                 every { leftMember.user } returns leftUser
 

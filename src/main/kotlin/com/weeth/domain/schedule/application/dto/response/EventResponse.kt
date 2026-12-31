@@ -13,7 +13,11 @@ data class EventResponse(
     val content: String?,
     @field:Schema(description = "장소", example = "가평")
     val location: String?,
-    @field:Schema(description = "작성자 이름", example = "이지훈")
+    @field:Schema(
+        description = "작성자 이름. 유저용 응답에서는 탈퇴했거나 멤버 기록이 없으면 '탈퇴한 사용자', 작성자 정보가 없으면 null",
+        example = "이지훈",
+        nullable = true,
+    )
     val name: String?,
     @field:Schema(description = "기수", example = "4")
     val cardinal: Int,

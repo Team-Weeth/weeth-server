@@ -39,6 +39,35 @@ interface SessionRepository :
         @Param("cardinal") cardinal: Int,
     ): List<Session>
 
+    @Query(
+        "SELECT s FROM Session s LEFT JOIN FETCH s.sessionGroup " +
+            "WHERE s.club.id = :clubId AND s.start <= :end AND s.end >= :start ORDER BY s.start DESC",
+    )
+    fun findAllByClubIdAndPeriodOrderByStartDesc(
+        @Param("clubId") clubId: Long,
+        @Param("start") start: LocalDateTime,
+        @Param("end") end: LocalDateTime,
+    ): List<Session>
+
+    @Query(
+        "SELECT s FROM Session s LEFT JOIN FETCH s.sessionGroup " +
+            "WHERE s.club.id = :clubId AND s.cardinal = :cardinal AND s.start <= :end AND s.end >= :start " +
+            "ORDER BY s.start DESC",
+    )
+    fun findAllByClubIdAndCardinalAndPeriodOrderByStartDesc(
+        @Param("clubId") clubId: Long,
+        @Param("cardinal") cardinal: Int,
+        @Param("start") start: LocalDateTime,
+        @Param("end") end: LocalDateTime,
+    ): List<Session>
+
+    @Query(
+        "SELECT s FROM Session s JOIN FETCH s.sessionGroup g WHERE g.id IN :groupIds ORDER BY s.start DESC",
+    )
+    fun findAllBySessionGroupIdInOrderByStartDesc(
+        @Param("groupIds") groupIds: Collection<Long>,
+    ): List<Session>
+
     override fun findAllByCardinalOrderByStartAsc(cardinal: Int): List<Session>
 
     override fun findAllByCardinal(cardinal: Int): List<Session>

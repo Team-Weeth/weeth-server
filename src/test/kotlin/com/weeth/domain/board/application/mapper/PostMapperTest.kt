@@ -41,9 +41,10 @@ class PostMapperTest :
         every { board.canWriteBy(any()) } returns true
         every { board.isCommentEnabled } returns true
 
+        every { authorMember.id } returns 5L
         every { authorMember.memberRole } returns MemberRole.USER
         every { authorMember.memberStatus } returns MemberStatus.ACTIVE
-        every { authorMember.profileImageStorageKey } returns null
+        every { authorMember.currentProfileImageStorageKey() } returns null
         every { authorMember.userProfile } returns null
         every { authorMember.user } returns user
 
@@ -84,7 +85,7 @@ class PostMapperTest :
                             ReflectionTestUtils.setField(this, "id", 10L)
                         }
                 every { authorMember.userProfile } returns profile
-                every { authorMember.profileImageStorageKey } returns "CLUB_MEMBER_PROFILE/legacy.png"
+                every { authorMember.currentProfileImageStorageKey() } returns "USER_PROFILE_IMAGE/2026-07/profile.png"
                 every { fileAccessUrlPort.resolve("CLUB_MEMBER_PROFILE/legacy.png") } returns
                     "https://cdn.test/legacy.png"
                 every { fileAccessUrlPort.resolve("USER_PROFILE_IMAGE/2026-07/profile.png") } returns
@@ -112,9 +113,10 @@ class PostMapperTest :
                 every { leftUser.name } returns "노출되면안됨"
 
                 val leftMember = mockk<ClubMember>()
+                every { leftMember.id } returns 99L
                 every { leftMember.memberRole } returns MemberRole.USER
                 every { leftMember.memberStatus } returns MemberStatus.LEFT
-                every { leftMember.profileImageStorageKey } returns "POST/2026-05/leak.png"
+                every { leftMember.currentProfileImageStorageKey() } returns "POST/2026-05/leak.png"
                 every { leftMember.userProfile } returns null
                 every { leftMember.user } returns leftUser
 
@@ -150,7 +152,14 @@ class PostMapperTest :
                     listOf(
                         CommentResponse(
                             id = 10L,
-                            author = UserInfo(id = 2L, name = "댓글작성자", profileImageUrl = null, role = MemberRole.USER),
+                            author =
+                                UserInfo(
+                                    id = 2L,
+                                    clubMemberId = 2L,
+                                    name = "댓글작성자",
+                                    profileImageUrl = null,
+                                    role = MemberRole.USER,
+                                ),
                             content = "댓글",
                             time = LocalDateTime.now(),
                             fileUrls = emptyList(),

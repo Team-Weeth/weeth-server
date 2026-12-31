@@ -113,7 +113,7 @@ class ClubMapper(
         cardinals = toCardinalNumbers(cardinals),
         memberRole = member.memberRole,
         memberStatus = member.memberStatus,
-        profileImageUrl = member.profileImageStorageKey?.let { fileAccessUrlPort.resolve(it) },
+        profileImageUrl = resolveMemberProfileImage(member),
         bio = member.bio,
     )
 
@@ -219,8 +219,7 @@ class ClubMapper(
     private fun resolveMemberName(member: ClubMember): String = member.userProfile?.name ?: member.user.name
 
     private fun resolveMemberProfileImage(member: ClubMember): String? =
-        (member.userProfile?.profileImageStorageKey ?: member.profileImageStorageKey)
-            ?.let { fileAccessUrlPort.resolve(it) }
+        member.currentProfileImageStorageKey()?.let { fileAccessUrlPort.resolve(it) }
 
     private fun resolveMemberBio(member: ClubMember): String? = member.userProfile?.bio ?: member.bio
 

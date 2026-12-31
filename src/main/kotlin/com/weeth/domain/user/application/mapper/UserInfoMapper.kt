@@ -16,8 +16,6 @@ class UserInfoMapper(
             resolvedProfileImageUrl = resolveProfileImage(member),
         )
 
-    private fun resolveProfileImage(member: ClubMember): String? {
-        val storageKey = member.userProfile?.profileImageStorageKey ?: member.profileImageStorageKey
-        return storageKey?.let { fileAccessUrlPort.resolve(it) }
-    }
+    private fun resolveProfileImage(member: ClubMember): String? =
+        member.currentProfileImageStorageKey()?.let { fileAccessUrlPort.resolve(it) }
 }

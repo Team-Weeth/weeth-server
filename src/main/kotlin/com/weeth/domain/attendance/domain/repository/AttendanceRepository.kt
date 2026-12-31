@@ -57,7 +57,7 @@ interface AttendanceRepository :
         memberStatus: MemberStatus,
     ): List<Attendance>
 
-    @EntityGraph(attributePaths = ["clubMember", "clubMember.user"])
+    @EntityGraph(attributePaths = ["clubMember", "clubMember.user", "clubMember.userProfile"])
     override fun findAllBySession(session: Session): List<Attendance>
 
     @Query(
