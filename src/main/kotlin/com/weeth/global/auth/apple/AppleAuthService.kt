@@ -54,16 +54,22 @@ class AppleAuthService(
     @Volatile private var cached: CachedKeys? = null
     private val privateKey: PrivateKey by lazy { loadPrivateKey() }
 
-    fun getAppleToken(authCode: String): AppleTokenResponse {
-        val clientSecret = generateClientSecret()
+    fun getAppleToken(
+        authCode: String,
+        nativeApp: Boolean = false,
+    ): AppleTokenResponse {
+        val effectiveClientId = resolveClientId(nativeApp)
+        val clientSecret = generateClientSecret(effectiveClientId)
 
         val body =
             LinkedMultiValueMap<String, String>().apply {
                 add("grant_type", "authorization_code")
-                add("client_id", appleProperties.clientId)
+                add("client_id", effectiveClientId)
                 add("client_secret", clientSecret)
                 add("code", authCode)
-                add("redirect_uri", appleProperties.redirectUri)
+                if (!nativeApp) {
+                    add("redirect_uri", appleProperties.redirectUri)
+                }
             }
 
         return requireNotNull(
@@ -128,7 +134,16 @@ class AppleAuthService(
         }
     }
 
-    private fun generateClientSecret(): String {
+    private fun resolveClientId(nativeApp: Boolean): String =
+        if (nativeApp) {
+            requireNotNull(appleProperties.appBundleId?.takeIf { it.isNotBlank() }) {
+                "네이티브 앱 로그인에 필요한 APPLE_APP_BUNDLE_ID가 설정되지 않았습니다"
+            }
+        } else {
+            appleProperties.clientId
+        }
+
+    private fun generateClientSecret(clientId: String): String {
         try {
             val now = Instant.now(clock)
             val expiration = now.plus(Duration.ofDays(150)) // Apple limit is <= 6 months.
@@ -144,7 +159,7 @@ class AppleAuthService(
                 .audience()
                 .add("https://appleid.apple.com")
                 .and()
-                .subject(appleProperties.clientId)
+                .subject(clientId)
                 .signWith(privateKey, Jwts.SIG.ES256)
                 .compact()
         } catch (e: Exception) {
@@ -209,8 +224,8 @@ class AppleAuthService(
                 throw AppleAuthenticationException()
             }
 
-            audiences.isEmpty() || !audiences.contains(appleProperties.clientId) -> {
-                log.warn("유효하지 않은 audience: {}. 기대값: {}", audiences, appleProperties.clientId)
+            audiences.isEmpty() || audiences.none { it in appleProperties.allowedAudiences } -> {
+                log.warn("유효하지 않은 audience: {}. 허용값: {}", audiences, appleProperties.allowedAudiences)
                 throw AppleAuthenticationException()
             }
 

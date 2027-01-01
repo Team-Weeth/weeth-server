@@ -67,7 +67,8 @@ class SocialLoginUseCase(
     private fun socialLogin(
         provider: SocialProvider,
         request: SocialLoginRequest,
-    ): SocialLoginResponse = processLogin(socialAuthPortRegistry.get(provider).authenticate(request.authCode))
+    ): SocialLoginResponse =
+        processLogin(socialAuthPortRegistry.get(provider).authenticate(request.authCode, request.isNativeApp))
 
     private fun processLogin(authResult: SocialAuthResult): SocialLoginResponse {
         val user = findOrCreateUser(authResult)
